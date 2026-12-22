@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Understanding your ATtiny85 programmer circuit</title>
+  <link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body><main>
+  <p class="eyebrow">Lesson 01 · Your programmer</p>
+  <h1>Understand the circuit, connection by connection</h1>
+  <p class="lede">Goal: explain how your ESP32 powers and programs the ATtiny85, and why each extra component is there. Read a section at a time; the practice at the end lets you check your understanding.</p>
+  <p>Keep the <a href="../reference/0001-programmer-circuit.html">one-page reference</a> nearby. The <a href="../hardware/perfboard.md">perfboard guide</a> remains the build specification.</p>
+
+  <h2>1. The big picture</h2>
+  <p>Your computer talks to the <strong>ESP32-C3 SuperMini</strong> over USB. Firmware on the ESP32 acts as a translator: it accepts programming requests from the computer and sends the required signals to the <strong>ATtiny85</strong> in the socket. The ATtiny85 is the <em>target</em>, meaning the chip being programmed.</p>
+  <pre>Computer -- USB --> ESP32 programmer -- power + ISP signals --> ATtiny85
+                      ^                     |
+                      +-- shared ground ----+</pre>
+  <p><strong>Voltage</strong> is a difference in electrical potential; <strong>current</strong> is the flow of charge. <strong>Ground (GND)</strong> is the common voltage reference and part of the current's return path. Both chips need a shared ground so each can interpret the other's signal voltages.</p>
+  <p class="note warning"><strong>Before building:</strong> SuperMini clones can differ. Identify the labels on your actual module; GPIO numbers are not physical header position numbers. The firmware and circuit still need real-hardware validation.</p>
+
+  <h2>2. Power: 3V3, V_TARGET, and GND</h2>
+  <p>USB normally supplies 5 V to the SuperMini; its onboard regulator provides the <strong>3V3</strong> rail. Use the module's labeled 3V3 output, not its 5V pin, to supply the ATtiny85. The ESP32 operates at 3.3 V logic, so a 3.3 V target also makes the signal levels compatible. Verify the actual module's wiring and labels first. <a href="https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32c3/schematic-checklist.html">Espressif power guidance</a>.</p>
+  <pre>SuperMini 3V3 ---- F1 ---- V_TARGET ---- socket pin 8 (VCC)
+SuperMini GND -------------------------- socket pin 4 (GND)</pre>
+  <p><strong>V_TARGET</strong> is simply the name of the wire or electrical net that supplies the target. In the documented design it is on the socket side of F1 and is approximately 3.3 V relative to GND. All points joined to that net share the supply. It stays powered while USB powers the module; the firmware does not switch it off.</p>
+  <p>The computer's USB connection powers the programmer; the target's VCC and GND are separate connections from the SuperMini to the socket. Pins 2 and 3 of the socket are unused for this programmer.</p>
+
+  <h2>3. F1: why a resettable fuse?</h2>
+  <p>F1 is in <strong>series</strong> with the target supply: normal target-supply current passes through it. The specified Bourns MF-R010 is a polymer PTC resettable fuse. Its <strong>100 mA hold</strong> and <strong>200 mA trip</strong> ratings are specified under datasheet conditions, not precise limits in every situation. A sustained overcurrent heats it, greatly increasing its resistance and limiting current; it needs power removed and time to cool to recover. It is not an instantaneous circuit breaker and it does not cut current to zero. See the <a href="https://www.bourns.com/docs/product-datasheets/mf-r.pdf">Bourns datasheet</a>.</p>
+  <p>The choice is a low-current PTC for the small target supply, not a guarantee of protecting the SuperMini in every fault. Trip time, ambient temperature, available fault current, and regulator behavior matter. It does <strong>not</strong> protect GPIO signal pins or prevent damage from a backward chip.</p>
+  <p class="note warning">You mentioned you do not have F1. A wire can bypass it for a temporary prototype, but then this target-rail overcurrent protection is absent. Be especially careful with shorts and orientation; unplug USB to insert or remove the target.</p>
+
+  <h2>4. C1: keeping power steady near the target</h2>
+  <p>C1 is a <strong>100 nF ceramic capacitor</strong> connected <em>across</em> the supply: one lead to pin 8/V_TARGET, the other to pin 4/GND. It is not in the power wire in series. It is commonly marked <strong>104</strong> or <strong>0.1 µF</strong>; ceramic C1 has no polarity. Place it close to the socket pins with short leads.</p>
+  <p>A chip draws short bursts of current as its internal circuits switch. Wiring has resistance and inductance, so those bursts can cause brief local voltage changes. C1 provides a nearby reservoir and a short path for high-frequency current, helping reduce supply noise. The 100 nF value is a common practical decoupling choice, not a magic threshold; layout and capacitor characteristics matter. See <a href="https://www.microchip.com/content/dam/mchp/documents/MCU08/ApplicationNotes/ApplicationNotes/atmel-2521-avr-hardware-design-considerations_applicationnote_avr042.pdf">Microchip AVR042</a>.</p>
+  <p>With the usual three-digit code, <strong>220 = 22 pF</strong> and <strong>471 = 470 pF</strong>. Both are much smaller than 100 nF (100,000 pF). An electrolytic or polymer capacitor may help with slower supply variations, but its high-frequency performance depends on its part and leads; it is not automatically equivalent to the specified ceramic. If polarized, its positive lead goes to V_TARGET and its negative lead to GND. For the documented build, obtain the 100 nF ceramic.</p>
+
+  <h2>5. R1: why 10 kΩ on RESET?</h2>
+  <p>ATtiny85 RESET is <strong>active low</strong>: pulling pin 1 toward GND holds the chip in reset; letting it rise toward V_TARGET releases reset. R1 connects RESET to V_TARGET so it has a defined high level when the ESP32 pin is not driving it. This is called a <strong>pull-up</strong>.</p>
+  <p>GPIO7 is also connected to RESET. The ESP32 can drive it low for programming; the resistor prevents a direct short between 3.3 V and the output. At 3.3 V, the approximate current through 10 kΩ is <strong>I = V / R = 3.3 / 10,000 = 0.33 mA</strong>. That is small enough to pull down easily, while 10 kΩ provides a practical pull-up. It is a design choice, not the only possible value; <a href="https://www.microchip.com/content/dam/mchp/documents/MCU08/ApplicationNotes/ApplicationNotes/atmel-2521-avr-hardware-design-considerations_applicationnote_avr042.pdf">AVR042</a> discusses reset pull-ups.</p>
+  <pre>V_TARGET ---- R1 10 kΩ ----+---- socket pin 1 RESET
+                           +---- ESP32 GPIO7</pre>
+
+  <h2>6. GPIO4–7: the programming conversation</h2>
+  <p><strong>GPIO</strong> means general-purpose input/output. Firmware chooses each pin's role. Here it generates ISP signals in software; these are project-specific assignments, not necessarily the SuperMini's default SPI aliases.</p>
+  <table>
+    <tr><th>ESP32 pin</th><th>ATtiny85 socket pin</th><th>Function</th></tr>
+    <tr><td>GPIO4</td><td>5, PB0 / MOSI</td><td>Data from programmer to target.</td></tr>
+    <tr><td>GPIO5</td><td>6, PB1 / MISO</td><td>Data from target back to programmer.</td></tr>
+    <tr><td>GPIO6</td><td>7, PB2 / SCK</td><td>Clock pulses from programmer; coordinate when bits are exchanged.</td></tr>
+    <tr><td>GPIO7</td><td>1, PB5 / RESET</td><td>Controls reset to enter and leave ISP programming.</td></tr>
+  </table>
+  <p>MOSI and MISO are two separate data directions; SCK supplies the rhythm. The firmware uses a nominal <strong>125 kHz</strong> ISP clock: about eight microseconds per cycle before software overhead. This conservative setting is intended for factory-clocked targets; a target configured for a much slower or missing clock can need a different approach.</p>
+  <p>The ESP32's native USB uses GPIO18/19, not the four ISP pins. GPIO2, GPIO8, and GPIO9 are boot-strapping pins, whose states affect startup, so the selected ISP and indicator pins avoid them. Other module variants can differ; consult the <a href="https://docs.espressif.com/projects/esp-hardware-design-guidelines/en/latest/esp32c3/schematic-checklist.html">Espressif guidelines</a> and your module's markings.</p>
+
+  <h2>7. LEDs: D1, D2, R2, and R3</h2>
+  <pre>V_TARGET ---- R2 1 kΩ ---- D1 LED ---- GND
+GPIO3 ------- R3 1 kΩ ---- D2 LED ---- GND</pre>
+  <p>D1 indicates power on V_TARGET; D2 is driven from <strong>GPIO3</strong> to indicate firmware activity. Each resistor limits its LED's current. An LED has polarity: connect its <strong>anode</strong> toward the resistor and its <strong>cathode</strong> toward GND. Verify the actual LED's datasheet or markings rather than relying solely on lead length.</p>
+  <p>For a red LED with an example forward voltage of 2.0 V, the approximate current is <strong>(3.3 − 2.0) / 1,000 = 1.3 mA</strong>. The actual current varies with LED color, part, and GPIO output voltage. The 1 kΩ values are practical low-current choices; use LEDs visible at that current. A lit D1 suggests voltage is present, but does not prove correct voltage, good wiring, or a functioning target. The activity LED indicates command handling, not that programming succeeded.</p>
+
+  <h2>8. Practice: predict before revealing</h2>
+  <p>Choose an answer from memory, then open the feedback.</p>
+  <h3>A. Where does C1 connect?</h3>
+  <p>A. Across socket power pins<br>B. Between serial data pins<br>C. Along one power wire</p>
+  <details><summary>Reveal feedback</summary><p><strong>A.</strong> It goes across V_TARGET and GND at pins 8 and 4, not in series.</p></details>
+  <h3>B. What happens when GPIO7 drives low?</h3>
+  <p>A. Target power turns off<br>B. Target reset becomes active<br>C. Target clock runs faster</p>
+  <details><summary>Reveal feedback</summary><p><strong>B.</strong> RESET is active low; the 10 kΩ resistor limits current from V_TARGET.</p></details>
+  <h3>C. What does bypassing F1 remove?</h3>
+  <p>A. Shared signal ground connection<br>B. Local supply decoupling capacitance<br>C. Target rail overcurrent protection</p>
+  <details><summary>Reveal feedback</summary><p><strong>C.</strong> A wire leaves the target supply without the PTC's overcurrent limiting; it does not change C1 or ground.</p></details>
+
+  <h2>Before powering</h2>
+  <ol>
+    <li>Unplug USB and leave the socket empty. Verify the actual module labels, socket orientation, and every connection.</li>
+    <li>Check for a short between V_TARGET and GND; check common ground and the reset pull-up.</li>
+    <li>With the socket empty, connect USB and measure approximately 3.3 V between socket pin 8 and pin 4. Unplug USB before inserting the target, with pin 1 correctly oriented.</li>
+    <li>After programming, use verification; the physical programmer has not yet been validated.</li>
+  </ol>
+  <p><strong>Primary reading:</strong> <a href="https://www.microchip.com/content/dam/mchp/documents/MCU08/ApplicationNotes/ApplicationNotes/atmel-2521-avr-hardware-design-considerations_applicationnote_avr042.pdf">Microchip AVR042: AVR Hardware Design Considerations</a>, especially power decoupling, reset, and ISP connections.</p>
+  <footer>Ask your teacher any follow-up question, or describe one connection in your own words for feedback. <a href="../reference/0001-programmer-circuit.html">Open the quick reference</a>.</footer>
+</main></body>
+</html>
