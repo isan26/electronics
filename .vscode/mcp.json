@@ -1,0 +1,16 @@
+{
+  "servers": {
+    "kicad": {
+      "type": "stdio",
+      "command": "${userHome}/.local/bin/kicad-mcp-pro",
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "KICAD_CLI_PATH": "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli",
+        "KICAD_MCP_PROJECT_DIR": "${workspaceFolder}",
+        "KICAD_MCP_WORKSPACE_ROOT": "${workspaceFolder}",
+        "KICAD_MCP_PROFILE": "schematic_only",
+        "KICAD_MCP_OPERATING_MODE": "write"
+      }
+    }
+  }
+}

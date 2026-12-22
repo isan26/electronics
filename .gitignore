@@ -7,6 +7,7 @@ dist/
 build/
 __pycache__/
 *.py[cod]
+*.kicad_prl
 
 # Local configuration and credentials
 .env
