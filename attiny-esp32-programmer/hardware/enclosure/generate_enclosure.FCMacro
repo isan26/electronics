@@ -1,0 +1,607 @@
+import os
+
+import FreeCAD as App
+import Mesh
+import Part
+
+
+OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+CASE_WIDTH = 76.0
+CASE_LENGTH = 64.0
+WALL = 2.4
+FLOOR = 2.4
+BASE_HEIGHT = 11.5
+LID_HEIGHT = 10.9
+LID_ROOF = 3.0
+OUTER_CORNER_FILLET = 2.0
+LID_TRANSPARENCY = 72
+
+BOARD_WIDTH = 54.0
+BOARD_LENGTH = 43.0
+BOARD_THICKNESS = 1.6
+BOARD_BOTTOM = BASE_HEIGHT - BOARD_THICKNESS
+BOARD_SUPPORT_THICKNESS = 1.2
+BOARD_SUPPORT_INSET = 0.8
+BOARD_SUPPORT_END_CLEARANCE = 3.0
+
+ESP32_TOTAL_THICKNESS = 2.5
+USB_TOTAL_THICKNESS = 5.5
+USB_PROJECTION = 2.0
+
+INSERT_BOSS_RADIUS = 4.0
+INSERT_PILOT_DIAMETER = 4.0
+INSERT_PILOT_DEPTH = 5.0
+SCREW_CLEARANCE_DIAMETER = 3.3
+SCREW_COUNTERBORE_DIAMETER = 6.2
+SCREW_COUNTERBORE_DEPTH = 2.2
+SCREW_EDGE_OFFSET = 5.5
+
+SOCKET_OPENING_WIDTH = 16.0
+SOCKET_OPENING_LENGTH = 18.0
+SOCKET_LOCAL_X = 31.0
+SOCKET_LOCAL_Y = 33.0
+BUTTON_OPENING_DIAMETER = 9.0
+BUTTON_LOCAL_X = 15.0
+BUTTON_LOCAL_Y = 33.0
+POWER_LED_LOCAL_X = 13.4
+POWER_LED_LOCAL_Y = 11.0
+ACTIVITY_LED_LOCAL_X = 48.5
+ACTIVITY_LED_LOCAL_Y = 26.0
+USB_OPENING_WIDTH = 12.5
+USB_OPENING_HEIGHT = 6.5
+
+BOARD_X = (CASE_WIDTH - BOARD_WIDTH) / 2.0
+BOARD_Y = CASE_LENGTH - WALL - BOARD_LENGTH
+BOARD_TOP = BOARD_BOTTOM + BOARD_THICKNESS
+LID_BASE = BASE_HEIGHT
+LID_TOP = LID_BASE + LID_HEIGHT
+SOCKET_X = BOARD_X + SOCKET_LOCAL_X
+SOCKET_Y = BOARD_Y + BOARD_LENGTH - SOCKET_LOCAL_Y
+BUTTON_X = BOARD_X + BUTTON_LOCAL_X
+BUTTON_Y = BOARD_Y + BOARD_LENGTH - BUTTON_LOCAL_Y
+POWER_LED_X = BOARD_X + POWER_LED_LOCAL_X
+POWER_LED_Y = BOARD_Y + BOARD_LENGTH - POWER_LED_LOCAL_Y
+ACTIVITY_LED_X = BOARD_X + ACTIVITY_LED_LOCAL_X
+ACTIVITY_LED_Y = BOARD_Y + BOARD_LENGTH - ACTIVITY_LED_LOCAL_Y
+SCREW_CENTERS = [
+    (SCREW_EDGE_OFFSET, SCREW_EDGE_OFFSET),
+    (CASE_WIDTH - SCREW_EDGE_OFFSET, SCREW_EDGE_OFFSET),
+    (SCREW_EDGE_OFFSET, CASE_LENGTH - SCREW_EDGE_OFFSET),
+    (CASE_WIDTH - SCREW_EDGE_OFFSET, CASE_LENGTH - SCREW_EDGE_OFFSET),
+]
+
+
+def checked_shape(shape, label):
+    shape = shape.removeSplitter()
+    if shape.isNull() or not shape.isValid():
+        raise RuntimeError("{} produced an invalid shape".format(label))
+    return shape
+
+
+def fillet_outer_vertical_corners(shape, width, length, height, radius, label):
+    tolerance = 0.01
+    corners = []
+    for edge in shape.Edges:
+        bounds = edge.BoundBox
+        vertical_edge = abs(bounds.ZLength - height) < tolerance
+        outer_x = (
+            abs(bounds.XMin) < tolerance and abs(bounds.XMax) < tolerance
+        ) or (
+            abs(bounds.XMin - width) < tolerance
+            and abs(bounds.XMax - width) < tolerance
+        )
+        outer_y = (
+            abs(bounds.YMin) < tolerance and abs(bounds.YMax) < tolerance
+        ) or (
+            abs(bounds.YMin - length) < tolerance
+            and abs(bounds.YMax - length) < tolerance
+        )
+        if vertical_edge and outer_x and outer_y:
+            corners.append(edge)
+    if len(corners) != 4:
+        raise RuntimeError(
+            "{} expected four outside vertical edges, found {}".format(
+                label, len(corners)
+            )
+        )
+    return checked_shape(shape.makeFillet(radius, corners), label)
+
+
+def add_step(doc, group, name, label, shape, previous=None):
+    if previous is not None and previous.ViewObject is not None:
+        previous.ViewObject.Visibility = False
+    feature = doc.addObject("Part::Feature", name)
+    feature.Label = label
+    feature.Shape = checked_shape(shape, label)
+    group.addObject(feature)
+    if feature.ViewObject is not None:
+        feature.ViewObject.Visibility = True
+    return feature
+
+
+def make_reference(doc, group, name, label, shape, color, transparency=0):
+    feature = doc.addObject("Part::Feature", name)
+    feature.Label = label
+    feature.Shape = checked_shape(shape, label)
+    if feature.ViewObject is not None:
+        feature.ViewObject.ShapeColor = color
+        feature.ViewObject.LineColor = (0.15, 0.15, 0.15)
+        feature.ViewObject.Transparency = transparency
+    group.addObject(feature)
+    if feature.ViewObject is not None:
+        feature.ViewObject.Visibility = False
+    return feature
+
+
+doc = App.newDocument("AttinyProgrammerEnclosure")
+
+parameters = doc.addObject("Spreadsheet::Sheet", "DesignParameters")
+parameters.Label = "Design parameters (mm)"
+parameter_rows = [
+    ("Case width", CASE_WIDTH, "Outside; mm"),
+    ("Case length", CASE_LENGTH, "Outside; USB-C at +Y edge"),
+    ("Base wall / floor", WALL, "Floor thickness is separately set below"),
+    ("Floor thickness", FLOOR, "Bottom shell"),
+    ("Base height", BASE_HEIGHT, "Board component face is at the base seam"),
+    ("Lid height", LID_HEIGHT, "From base seam to outside top"),
+    ("Lid roof", LID_ROOF, "Transparent PLA+ roof thickness"),
+    ("Lid preview transparency", LID_TRANSPARENCY, "FreeCAD display only; 100 is invisible"),
+    ("Outside corner fillet", OUTER_CORNER_FILLET, "Vertical outside corners"),
+    ("Perfboard width", BOARD_WIDTH, "Measured; mm"),
+    ("Perfboard length", BOARD_LENGTH, "Board only; USB-C projects 2 mm"),
+    ("Perfboard thickness", BOARD_THICKNESS, "Nominal FR-4"),
+    ("Board underside Z", BOARD_BOTTOM, "Board rests on edge support rails"),
+    ("ESP32 underside stack", ESP32_TOTAL_THICKNESS, "Perfboard plus ESP32"),
+    ("USB-C underside stack", USB_TOTAL_THICKNESS, "Perfboard plus connector"),
+    ("M3 insert pilot diameter", INSERT_PILOT_DIAMETER, "Verify against actual insert"),
+    ("M3 insert pilot depth", INSERT_PILOT_DEPTH, "Blind bore in base bosses"),
+    ("Screw clearance diameter", SCREW_CLEARANCE_DIAMETER, "M3 through-hole"),
+    ("Socket opening", "{} x {}".format(SOCKET_OPENING_WIDTH, SOCKET_OPENING_LENGTH), "Oversized for placement tolerance"),
+    ("Button opening diameter", BUTTON_OPENING_DIAMETER, "Through-opening"),
+    ("USB opening", "{} x {}".format(USB_OPENING_WIDTH, USB_OPENING_HEIGHT), "Base side-wall slot"),
+    ("Socket center", "{} x {}".format(SOCKET_LOCAL_X, SOCKET_LOCAL_Y), "From left / USB edge, component side"),
+    ("Button center", "{} x {}".format(BUTTON_LOCAL_X, BUTTON_LOCAL_Y), "From left / USB edge, component side"),
+    ("Yellow LED center", "{} x {}".format(POWER_LED_LOCAL_X, POWER_LED_LOCAL_Y), "Visible through solid clear lid"),
+    ("Red LED center", "{} x {}".format(ACTIVITY_LED_LOCAL_X, ACTIVITY_LED_LOCAL_Y), "Visible through solid clear lid"),
+    ("Print fit note", "Verify before printing", "Component offsets are user measurements; confirm tolerances"),
+]
+parameters.set("A1", "Parameter")
+parameters.set("B1", "Value")
+parameters.set("C1", "Notes")
+for row, (name, value, note) in enumerate(parameter_rows, start=2):
+    parameters.set("A{}".format(row), name)
+    parameters.set("B{}".format(row), str(value))
+    parameters.set("C{}".format(row), note)
+parameters.setColumnWidth("A", 190)
+parameters.setColumnWidth("B", 115)
+parameters.setColumnWidth("C", 300)
+
+base_steps = doc.addObject("App::DocumentObjectGroup", "BaseSteps")
+base_steps.Label = "Base tray - construction steps"
+lid_steps = doc.addObject("App::DocumentObjectGroup", "LidSteps")
+lid_steps.Label = "Lid - construction steps"
+fit_references = doc.addObject("App::DocumentObjectGroup", "FitReferences")
+fit_references.Label = "Fit references (estimated, hidden)"
+
+
+base_outer = Part.makeBox(CASE_WIDTH, CASE_LENGTH, BASE_HEIGHT)
+base_inner = Part.makeBox(
+    CASE_WIDTH - 2.0 * WALL,
+    CASE_LENGTH - 2.0 * WALL,
+    BASE_HEIGHT - FLOOR + 0.2,
+    App.Vector(WALL, WALL, FLOOR),
+)
+base_shape = checked_shape(base_outer.cut(base_inner), "Base shell")
+base_feature = add_step(
+    doc, base_steps, "BaseShell", "01 - Floor and perimeter walls", base_shape
+)
+
+rail_y = BOARD_Y + BOARD_SUPPORT_END_CLEARANCE
+rail_length = BOARD_LENGTH - 2.0 * BOARD_SUPPORT_END_CLEARANCE
+rail_z = BOARD_BOTTOM - BOARD_SUPPORT_THICKNESS
+left_rail_width = BOARD_X + BOARD_SUPPORT_INSET - WALL
+right_rail_x = BOARD_X + BOARD_WIDTH - BOARD_SUPPORT_INSET
+right_rail_width = CASE_WIDTH - WALL - right_rail_x
+base_shape = fillet_outer_vertical_corners(
+    base_shape,
+    CASE_WIDTH,
+    CASE_LENGTH,
+    BASE_HEIGHT,
+    OUTER_CORNER_FILLET,
+    "Base outside corner fillets",
+)
+base_feature = add_step(
+    doc,
+    base_steps,
+    "BaseCornerFillets",
+    "02 - Rounded outside vertical corners",
+    base_shape,
+    base_feature,
+)
+base_shape = base_shape.fuse(
+    Part.makeBox(
+        left_rail_width,
+        rail_length,
+        BOARD_SUPPORT_THICKNESS,
+        App.Vector(WALL, rail_y, rail_z),
+    )
+)
+base_shape = base_shape.fuse(
+    Part.makeBox(
+        right_rail_width,
+        rail_length,
+        BOARD_SUPPORT_THICKNESS,
+        App.Vector(right_rail_x, rail_y, rail_z),
+    )
+)
+base_feature = add_step(
+    doc,
+    base_steps,
+    "BoardEdgeSupports",
+    "03 - Board edge support rails",
+    base_shape,
+    base_feature,
+)
+
+for x, y in SCREW_CENTERS:
+    base_shape = base_shape.fuse(
+        Part.makeCylinder(
+            INSERT_BOSS_RADIUS,
+            BASE_HEIGHT - FLOOR,
+            App.Vector(x, y, FLOOR),
+        )
+    )
+base_feature = add_step(
+    doc,
+    base_steps,
+    "InsertBosses",
+    "04 - Four brass-insert bosses",
+    base_shape,
+    base_feature,
+)
+
+for x, y in SCREW_CENTERS:
+    pilot = Part.makeCylinder(
+        INSERT_PILOT_DIAMETER / 2.0,
+        INSERT_PILOT_DEPTH + 0.1,
+        App.Vector(x, y, BASE_HEIGHT - INSERT_PILOT_DEPTH),
+    )
+    base_shape = base_shape.cut(pilot)
+base_feature = add_step(
+    doc,
+    base_steps,
+    "InsertPilotBores",
+    "05 - Blind M3 insert pilot bores",
+    base_shape,
+    base_feature,
+)
+for notch_x in (WALL - 0.7, CASE_WIDTH - WALL - 1.2):
+    notch = Part.makeBox(
+        1.9,
+        6.0,
+        2.0,
+        App.Vector(notch_x, 12.0, BASE_HEIGHT - 2.0),
+    )
+    base_shape = base_shape.cut(notch)
+base_feature = add_step(
+    doc,
+    base_steps,
+    "LidKeyReliefs",
+    "06 - Lid alignment-key reliefs",
+    base_shape,
+    base_feature,
+)
+usb_slot = Part.makeBox(
+    USB_OPENING_WIDTH,
+    WALL + 0.6,
+    USB_OPENING_HEIGHT,
+    App.Vector(
+        CASE_WIDTH / 2.0 - USB_OPENING_WIDTH / 2.0,
+        CASE_LENGTH - WALL - 0.3,
+        BOARD_TOP - USB_TOTAL_THICKNESS - 0.5,
+    ),
+)
+base_shape = base_shape.cut(usb_slot)
+base_feature = add_step(
+    doc,
+    base_steps,
+    "UsbPortOpening",
+    "07 - USB-C opening below the board",
+    base_shape,
+    base_feature,
+)
+if base_feature.ViewObject is not None:
+    base_feature.ViewObject.ShapeColor = (0.77, 0.79, 0.82)
+    base_feature.ViewObject.LineColor = (0.15, 0.15, 0.18)
+
+
+lid_outer = Part.makeBox(
+    CASE_WIDTH, CASE_LENGTH, LID_HEIGHT, App.Vector(0, 0, LID_BASE)
+)
+lid_inner = Part.makeBox(
+    CASE_WIDTH - 2.0 * WALL,
+    CASE_LENGTH - 2.0 * WALL,
+    LID_HEIGHT - LID_ROOF + 0.1,
+    App.Vector(WALL, WALL, LID_BASE - 0.1),
+)
+lid_feature = add_step(
+    doc, lid_steps, "LidBlank", "01 - Lid blank", lid_outer
+)
+lid_outer = fillet_outer_vertical_corners(
+    lid_outer,
+    CASE_WIDTH,
+    CASE_LENGTH,
+    LID_HEIGHT,
+    OUTER_CORNER_FILLET,
+    "Lid outside corner fillets",
+)
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "LidCornerFillets",
+    "02 - Rounded outside vertical corners",
+    lid_outer,
+    lid_feature,
+)
+lid_shape = checked_shape(lid_outer.cut(lid_inner), "Lid cavity")
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "LidCavity",
+    "03 - Hollow lid and roof",
+    lid_shape,
+    lid_feature,
+)
+
+roof_start = LID_TOP - LID_ROOF - 0.1
+roof_cut_height = LID_ROOF + 0.2
+socket_opening = Part.makeBox(
+    SOCKET_OPENING_WIDTH,
+    SOCKET_OPENING_LENGTH,
+    roof_cut_height,
+    App.Vector(
+        SOCKET_X - SOCKET_OPENING_WIDTH / 2.0,
+        SOCKET_Y - SOCKET_OPENING_LENGTH / 2.0,
+        roof_start,
+    ),
+)
+lid_shape = lid_shape.cut(socket_opening)
+lid_shape = lid_shape.cut(
+    Part.makeCylinder(
+        BUTTON_OPENING_DIAMETER / 2.0,
+        roof_cut_height,
+        App.Vector(BUTTON_X, BUTTON_Y, roof_start),
+    )
+)
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "TopAccessOpenings",
+    "04 - Oversized ATtiny and pushbutton openings",
+    lid_shape,
+    lid_feature,
+)
+
+lid_shape = lid_shape.fuse(
+    Part.makeBox(
+        1.7,
+        5.8,
+        2.0,
+        App.Vector(WALL - 0.6, 12.1, LID_BASE - 2.0),
+    )
+)
+lid_shape = lid_shape.fuse(
+    Part.makeBox(
+        1.7,
+        5.8,
+        2.0,
+        App.Vector(CASE_WIDTH - WALL - 1.1, 12.1, LID_BASE - 2.0),
+    )
+)
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "AlignmentRibs",
+    "05 - Interlocking side alignment keys",
+    lid_shape,
+    lid_feature,
+)
+
+for x, y in SCREW_CENTERS:
+    through_hole = Part.makeCylinder(
+        SCREW_CLEARANCE_DIAMETER / 2.0,
+        LID_HEIGHT + 0.2,
+        App.Vector(x, y, LID_BASE - 0.1),
+    )
+    counterbore = Part.makeCylinder(
+        SCREW_COUNTERBORE_DIAMETER / 2.0,
+        SCREW_COUNTERBORE_DEPTH + 0.1,
+        App.Vector(x, y, LID_TOP - SCREW_COUNTERBORE_DEPTH),
+    )
+    lid_shape = lid_shape.cut(through_hole).cut(counterbore)
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "ScrewHolesAndCounterbores",
+    "06 - M3 clearance holes and head counterbores",
+    lid_shape,
+    lid_feature,
+)
+if lid_feature.ViewObject is not None:
+    lid_feature.ViewObject.ShapeColor = (0.78, 0.9, 0.97)
+    lid_feature.ViewObject.LineColor = (0.35, 0.5, 0.58)
+    lid_feature.ViewObject.Transparency = LID_TRANSPARENCY
+
+
+make_reference(
+    doc,
+    fit_references,
+    "PerfboardReference",
+    "Perfboard envelope (54 x 43 mm measured)",
+    Part.makeBox(
+        BOARD_WIDTH,
+        BOARD_LENGTH,
+        BOARD_THICKNESS,
+        App.Vector(BOARD_X, BOARD_Y, BOARD_BOTTOM),
+    ),
+    (0.18, 0.55, 0.3),
+    70,
+)
+make_reference(
+    doc,
+    fit_references,
+    "Esp32Reference",
+    "ESP32-C3 module below copper face (approx.)",
+    Part.makeBox(
+        18.0,
+        22.0,
+        ESP32_TOTAL_THICKNESS - BOARD_THICKNESS,
+        App.Vector(
+            BOARD_X + (BOARD_WIDTH - 18.0) / 2.0,
+            BOARD_Y + BOARD_LENGTH - 22.0,
+            BOARD_BOTTOM - (ESP32_TOTAL_THICKNESS - BOARD_THICKNESS),
+        ),
+    ),
+    (0.1, 0.25, 0.65),
+    35,
+)
+make_reference(
+    doc,
+    fit_references,
+    "SocketReference",
+    "DIP-8 socket envelope (approx.)",
+    Part.makeBox(
+        8.0,
+        10.5,
+        5.0,
+        App.Vector(SOCKET_X - 4.0, SOCKET_Y - 5.25, BOARD_TOP),
+    ),
+    (0.16, 0.16, 0.18),
+    10,
+)
+make_reference(
+    doc,
+    fit_references,
+    "ButtonReference",
+    "Momentary button envelope (height measured)",
+    Part.makeCylinder(
+        BUTTON_OPENING_DIAMETER / 2.0,
+        13.3 - BOARD_THICKNESS,
+        App.Vector(BUTTON_X, BUTTON_Y, BOARD_TOP),
+    ),
+    (0.15, 0.15, 0.15),
+)
+make_reference(
+    doc,
+    fit_references,
+    "PowerLedReference",
+    "Yellow LED envelope (height measured)",
+    Part.makeCylinder(
+        2.5,
+        8.0 - BOARD_THICKNESS,
+        App.Vector(POWER_LED_X, POWER_LED_Y, BOARD_TOP),
+    ),
+    (0.95, 0.78, 0.12),
+)
+make_reference(
+    doc,
+    fit_references,
+    "ActivityLedReference",
+    "Red LED envelope (height measured)",
+    Part.makeCylinder(
+        2.5,
+        8.0 - BOARD_THICKNESS,
+        App.Vector(ACTIVITY_LED_X, ACTIVITY_LED_Y, BOARD_TOP),
+    ),
+    (0.85, 0.16, 0.12),
+)
+make_reference(
+    doc,
+    fit_references,
+    "UsbConnectorReference",
+    "USB-C connector below board (approx.)",
+    Part.makeBox(
+        USB_OPENING_WIDTH - 2.0,
+        USB_PROJECTION,
+        4.0,
+        App.Vector(
+            CASE_WIDTH / 2.0 - (USB_OPENING_WIDTH - 2.0) / 2.0,
+            CASE_LENGTH - WALL,
+            BOARD_TOP - USB_TOTAL_THICKNESS,
+        ),
+    ),
+    (0.5, 0.5, 0.52),
+)
+
+doc.recompute()
+
+for label, feature in (
+    ("Base", base_feature),
+    ("Lid", lid_feature),
+):
+    shape = feature.Shape
+    if len(shape.Solids) != 1:
+        raise RuntimeError("{} must be one printable solid".format(label))
+    bounds = shape.BoundBox
+    print(
+        "{}: valid={}, volume={:.2f} mm^3, bounds=({:.2f}, {:.2f}, {:.2f})"
+        .format(
+            label,
+            shape.isValid(),
+            shape.Volume,
+            bounds.XLength,
+            bounds.YLength,
+            bounds.ZLength,
+        )
+    )
+    if not shape.isValid():
+        raise RuntimeError("{} is invalid".format(label))
+
+for reference in fit_references.Group:
+    collision = lid_feature.Shape.common(reference.Shape).Volume
+    if collision > 0.01:
+        raise RuntimeError(
+            "{} collides with the lid by {:.2f} mm^3".format(
+                reference.Label, collision
+            )
+        )
+
+assembly_intersection = base_feature.Shape.common(lid_feature.Shape).Volume
+if assembly_intersection > 0.01:
+    raise RuntimeError(
+        "Base/lid overlap by {:.2f} mm^3".format(assembly_intersection)
+    )
+
+step_path = os.path.join(OUTPUT_DIR, "attiny_programmer_enclosure.step")
+base_stl_path = os.path.join(OUTPUT_DIR, "enclosure_base.stl")
+lid_stl_path = os.path.join(OUTPUT_DIR, "enclosure_lid.stl")
+native_path = os.path.join(OUTPUT_DIR, "attiny_programmer_enclosure.FCStd")
+
+lid_print_shape = lid_feature.Shape.copy()
+lid_print_shape.rotate(App.Vector(0, 0, 0), App.Vector(1, 0, 0), 180)
+lid_print_shape.translate(App.Vector(0, CASE_LENGTH, LID_TOP))
+lid_export = doc.addObject("Part::Feature", "LidPrintExport")
+lid_export.Label = "Temporary lid print orientation"
+lid_export.Shape = lid_print_shape
+doc.recompute()
+
+Mesh.export([base_feature], base_stl_path)
+Mesh.export([lid_export], lid_stl_path)
+doc.removeObject(lid_export.Name)
+Part.export([base_feature, lid_feature], step_path)
+
+if App.GuiUp:
+    import FreeCADGui as Gui
+
+    Gui.activeDocument().activeView().viewAxonometric()
+    Gui.activeDocument().activeView().fitAll()
+
+doc.recompute()
+doc.saveAs(native_path)
+
+print("Created FreeCAD enclosure model:")
+print(native_path)
+print(step_path)
+print(base_stl_path)
+print(lid_stl_path)

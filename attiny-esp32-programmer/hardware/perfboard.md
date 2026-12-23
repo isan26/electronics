@@ -121,4 +121,13 @@ Do not connect the SuperMini's USB data pins to the target. Use header pins sold
 
 ## Firmware interface
 
-The firmware presents STK500v1 over native USB serial and supports flash reads and writes. The GPIO1 button replays a saved verified image, with the activity LED indicating progress and outcome; see the [README](../README.md). Chip erase clears lock bits and may erase EEPROM; replay does not separately program fuses or lock bits. The ISP backend uses a nominal 125 kHz clock for factory-clocked ATtiny85 targets. Physical USB enumeration, saved-image persistence, and real programming and replay cycles still need testing.
+The firmware presents STK500v1 over native USB serial and supports ATtiny85
+flash reads and writes. The GPIO1 button replays a saved verified image, with
+the activity LED indicating progress and outcome; see the [user
+guide](../docs/USER_GUIDE.md). The assembled prototype has connected over USB,
+read the ATtiny85 signature, and written and verified a 124-byte test image.
+Physical button replay and saved-image persistence still need validation.
+
+The ISP backend uses a nominal 125 kHz clock for factory-clocked ATtiny85
+targets. Chip erase clears lock bits and may erase EEPROM; the programmer does
+not separately program fuses or lock bits.
