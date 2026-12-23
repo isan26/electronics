@@ -18,6 +18,8 @@ ATtiny85 firmware that sets the fan speed from the Speed Dial (a potentiometer).
 
 ## Wiring
 
+KiCad schematic: [fume-extractor.kicad_sch](../hardware/fume-extractor/fume-extractor.kicad_sch) ([PDF](../hardware/fume-extractor/fume-extractor-schematic.pdf)).
+
 ```
 Logic and Speed Dial
 
