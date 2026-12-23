@@ -8,4 +8,4 @@
 
 **Full Zone**: The top of the Speed Dial's travel, where the fan runs at 100 % Duty.
 
-**Minimum Running Duty**: The lowest Duty the fan runs at when it is on (50 %). Leaving the Off Zone starts the fan here.
+**Minimum Running Duty**: The lowest Duty the fan runs at when it is on (50 %). Leaving the Off Zone brings the fan up to this Duty.

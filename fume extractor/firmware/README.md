@@ -19,28 +19,36 @@ ATtiny85 firmware that sets the fan speed from the Speed Dial (a potentiometer).
 ## Wiring
 
 ```
-USB-C 5V ──┬──────────────┬───────────────┬──────────────┐
-           │              │               │              │
-         100nF       ATtiny85 pin 8     Speed Dial    LED + (5mm)
-           │           (VCC)           10k pot end       │
-GND ───────┤                              │            330Ω
-           │                           wiper ──► pin 3   │
-           │                           (PB4/ADC2)       GND
-           │                           other end ──► GND
-           │
-           │         ┌──────────────┬────────┐
-USB-C 5V ──┼─────────┤ Motor +      │        │
-           │         │   (M)     1N5819    100nF
-           │         │ Motor −      │ (cathode to +5V)
-           │         └──────┬───────┴────────┘
-           │                │
-           │             Drain
-           │  pin 6 ─100Ω─ Gate   IRF3708
-           │  (PB1)    │
-           │          10k
-           │           │
-GND ───────┴───────────┴── Source
-                  ATtiny85 pin 4 (GND) to GND
+Logic and Speed Dial
+
+  +5V ──┬──────────── ATtiny85 pin 8 (VCC)
+        │
+      C2 100nF
+        │
+  GND ──┴──────────── ATtiny85 pin 4 (GND)
+
+  +5V ─── RV1 end A
+          RV1 wiper ── ATtiny85 pin 3 (PB4/ADC2)
+  GND ─── RV1 end B
+
+  +5V ─── R3 330Ω ── LED1 anode, LED1 cathode ── GND        (power indicator)
+
+Motor driver (low side)
+
+  +5V ────────┬──────────┬──────────┐
+              │          │          │
+            Motor+    D1 1N5819   C1 100nF
+             (M)      cathode ▲     │
+            Motor−    anode   │     │
+              │          │          │
+              └──────────┴──────────┘
+              │
+            Drain
+  pin 6 ── R1 100Ω ──┬── Gate   Q1 IRF3708
+  (PB1)              │
+                  R2 10kΩ
+                     │
+  GND ───────────────┴── Source
 ```
 
 | ATtiny85 pin | Signal | Connection |
