@@ -45,7 +45,7 @@ bz = p(doc, "BoardBottom")
 board = Part.makeBox(p(doc, "BoardW"), p(doc, "BoardL"), p(doc, "BoardT"),
                      App.Vector(bx, by, bz))
 check(overlap(board, base) < 1e-3, "perfboard sits in the base without collision")
-check(overlap(board, lid) < 1e-3, "lid ribs touch but do not cut the perfboard")
+check(overlap(board, lid) < 1e-3, "lid clears the perfboard")
 
 esp_x = bx + p(doc, "EspLeft")
 esp_y = by + p(doc, "BoardL") - p(doc, "EspL")
@@ -63,6 +63,8 @@ probe = Part.makeBox(0.01, 0.01, 50, App.Vector(usb_x + 1, usb.BoundBox.YMin + 0
 expected = p(doc, "Floor") + p(doc, "Bed") - p(doc, "UsbPocketDepth")
 check(abs(probe.common(base).Volume / 1e-4 - expected) < 0.05,
       "floor under the USB pocket is {} mm".format(round(expected, 2)))
+
+check(abs(lid.BoundBox.ZLength - 7.6) < 1e-6, "lid is 6 mm deep inside plus the roof")
 
 before = base.BoundBox.XLength
 doc.Params.set("Wall", "3")

@@ -18,7 +18,7 @@ into brass heat-set inserts in external corner ears.
 
 All dimensions live in the **Params** spreadsheet. The **Base** and **Lid**
 PartDesign bodies contain numbered features (`S01_Shell`, `S04_Bed`,
-`S05_Esp32Pocket`, `L08_AttinyOpening`, …) whose sizes and positions are
+`S05_Esp32Pocket`, `L04_AttinyOpening`, …) whose sizes and positions are
 expressions referencing the spreadsheet. Change a value, press Recompute, and
 the model rebuilds. Each feature in the tree is one construction step.
 
@@ -31,11 +31,12 @@ the model rebuilds. Each feature in the tree is one construction step.
 - 0.4 mm board clearance, 2 mm walls, 2.8 mm floor, 3 mm bed, 1.6 mm roof.
 - ESP32 pocket through the bed (1 mm clearance); USB pocket 4.5 mm deep, leaving
   1.3 mm of floor; USB-C cable notch 12.5 mm wide, open to the top of the base.
-- Body 58.8 × 47.8 mm; 71.8 × 60.8 mm over the ears; 21.7 mm tall assembled.
+- Body 58.8 × 47.8 mm; 71.8 × 60.8 mm over the ears; 16.7 mm tall assembled.
 - Ears Ø10 mm: Ø4.2 × 5.7 mm insert bores in the base, Ø3.4 holes with Ø6.2
   counterbores in the lid (4 mm under the head). Use M3 × 10–12 mm screws.
-- Lid: 1 mm locating lip, two edge ribs pressing the perfboard's short edges,
-  ATtiny socket opening 16 × 18 mm, Ø9 mm button opening, LEDs visible through
+- Lid: plain rectangular cavity 6 mm deep under a 1.6 mm roof (7.6 mm total,
+  `LidDepth` in Params); the pushbutton passes through its opening. ATtiny
+  socket opening 16 × 18 mm, Ø9 mm button opening, LEDs visible through
   the clear roof.
 
 ## Rebuild and test

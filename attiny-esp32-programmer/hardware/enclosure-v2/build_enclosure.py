@@ -42,7 +42,6 @@ PARAMS = [
     ("UsbL", 3.4, "USB-C housing length on the ESP32"),
     ("UsbProj", 2.0, "USB-C projection past the perfboard edge"),
     ("UsbExtraDrop", 1.3, "USB-C extends below the ESP32 by this much"),
-    ("ButtonH", 13.3, "Pushbutton height including perfboard"),
     ("Enclosure", None, None),
     ("Clearance", 0.4, "Board to wall clearance per side"),
     ("Wall", 2.0, "Wall thickness"),
@@ -55,13 +54,7 @@ PARAMS = [
     ("NotchW", 12.5, "USB-C cable opening width"),
     ("NotchBottom", 0.8, "USB-C opening bottom height"),
     ("BaseAbove", 2.0, "Base wall height above the perfboard top"),
-    ("HeadRoom", 1.0, "Space above the pushbutton"),
-    ("LipDepth", 1.0, "Lid lip depth into the base"),
-    ("LipT", 0.8, "Lid lip thickness"),
-    ("LipClr", 0.2, "Lid lip clearance to the base wall"),
-    ("LipBand", 2.0, "Lip root band height inside the lid"),
-    ("RibW", 1.5, "Hold-down rib width over the board edge"),
-    ("RibLen", 10.0, "Hold-down rib length"),
+    ("LidDepth", 6.0, "Lid internal depth"),
     ("Ears", None, None),
     ("EarR", 5.0, "Screw ear radius"),
     ("EarOff", 1.5, "Ear center offset outward from each box corner"),
@@ -88,8 +81,7 @@ PARAMS = [
     ("BoardBottom", "=Floor + Bed", "Board underside Z"),
     ("BoardTop", "=BoardBottom + BoardT", "Board top Z"),
     ("BaseH", "=BoardTop + BaseAbove", "Base height"),
-    ("RoofUnder", "=BoardTop + ButtonH - BoardT + HeadRoom", "Roof underside Z"),
-    ("LidH", "=RoofUnder + Roof - BaseH", "Lid height"),
+    ("LidH", "=LidDepth + Roof", "Lid height"),
     ("UsbEdgeY", "=BoardY + BoardL", "Board USB edge Y"),
     ("EspCx", "=BoardX + EspLeft + EspW / 2", "ESP32 / USB center X"),
 ]
@@ -207,51 +199,20 @@ def build_lid(doc):
         cylinder(body, "L02_Ear" + name, False, x, y, "0", "Params.EarR", "Params.LidH")
     box(body, "L03_Cavity", True, "Params.Wall", "Params.Wall", "-1",
         "CavW", "CavL", "(Params.LidH - Params.Roof + 1)")
-    box(body, "L04_LipRoot", False, "Params.Wall", "Params.Wall", "0",
-        "CavW", "CavL", "LipBand")
     feature(
-        body, "AdditiveBox", "L05_LipOuter",
-        Length="Params.CavW - 2 * Params.LipClr",
-        Width="Params.CavL - 2 * Params.LipClr",
-        Height="Params.LipDepth + Params.LipBand",
-        Placement__Base__x="Params.Wall + Params.LipClr",
-        Placement__Base__y="Params.Wall + Params.LipClr",
-        Placement__Base__z="-Params.LipDepth",
-    )
-    feature(
-        body, "SubtractiveBox", "L06_LipInner",
-        Length="Params.CavW - 2 * (Params.LipClr + Params.LipT)",
-        Width="Params.CavL - 2 * (Params.LipClr + Params.LipT)",
-        Height="Params.LipDepth + Params.LipBand + 1",
-        Placement__Base__x="Params.Wall + Params.LipClr + Params.LipT",
-        Placement__Base__y="Params.Wall + Params.LipClr + Params.LipT",
-        Placement__Base__z="-Params.LipDepth - 0.5",
-    )
-    for name, x in (("Left", "Params.BoardX"),
-                    ("Right", "Params.BoardX + Params.BoardW - Params.RibW")):
-        feature(
-            body, "AdditiveBox", "L07_Rib" + name,
-            Length="Params.RibW",
-            Width="Params.RibLen",
-            Height="Params.RoofUnder - Params.BoardTop + 0.1",
-            Placement__Base__x=x,
-            Placement__Base__y="Params.BoardY + Params.BoardL / 2 - Params.RibLen / 2",
-            Placement__Base__z="Params.BoardTop - Params.BaseH",
-        )
-    feature(
-        body, "SubtractiveBox", "L08_AttinyOpening",
+        body, "SubtractiveBox", "L04_AttinyOpening",
         Length="Params.SocketW", Width="Params.SocketL", Height="Params.Roof + 2",
         Placement__Base__x="Params.BoardX + Params.SocketX - Params.SocketW / 2",
         Placement__Base__y="Params.UsbEdgeY - Params.SocketY - Params.SocketL / 2",
         Placement__Base__z="Params.LidH - Params.Roof - 1",
     )
-    cylinder(body, "L09_ButtonOpening", True,
+    cylinder(body, "L05_ButtonOpening", True,
              "Params.BoardX + Params.ButtonX", "Params.UsbEdgeY - Params.ButtonY",
              "Params.LidH - Params.Roof - 1", "Params.ButtonD / 2", "Params.Roof + 2")
     for name, x, y in CORNERS:
-        cylinder(body, "L10_ScrewHole" + name, True, x, y, "-0.1",
+        cylinder(body, "L06_ScrewHole" + name, True, x, y, "-0.1",
                  "Params.ScrewD / 2", "Params.LidH + 0.2")
-        cylinder(body, "L11_Counterbore" + name, True, x, y, "Params.LidEarSolid",
+        cylinder(body, "L07_Counterbore" + name, True, x, y, "Params.LidEarSolid",
                  "Params.HeadD / 2", "Params.LidH")
     return body
 
