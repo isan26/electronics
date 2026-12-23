@@ -1,0 +1,154 @@
+import FreeCAD as A, FreeCADGui as G, Part, Sketcher, MeshPart, os, math
+from math import sin,cos,pi
+V=A.Vector
+out=os.path.dirname(__file__)
+os.makedirs(out+'/Print',exist_ok=True)
+d=A.newDocument('DriftII')
+X,Y,Z=V(1,0,0),V(0,1,0),V(0,0,1)
+C=V(0,15,0)
+parts=[]
+shaftHole=2.0
+usb=(9.5,6.6)
+def new(kind,label):
+ o=d.addObject(kind,'Stage')
+ o.Label=label
+ return o
+def place(o,p,axis=Z):
+ o.Placement=A.Placement(p,A.Rotation(Z,axis))
+ return o
+def box(x,y,z,w,h,l,name='Stock'):
+ o=new('Part::Box',name)
+ o.Length=w;o.Width=h;o.Height=l
+ return place(o,V(x,y,z))
+def cy(x,y,z,r,h,axis=Z,name='Boss'):
+ o=new('Part::Cylinder',name)
+ o.Radius=r;o.Height=h
+ return place(o,V(x,y,z),axis)
+def rnd(x,y,z,w,h,l,r,name='Round corners'):
+ p=box(x,y,z,w,h,l)
+ o=new('Part::Fillet',name)
+ o.Base=p;o.Edges=[(i,r,r) for i in [1,3,5,7]]
+ p.Visibility=False
+ return o
+def join(name,*items):
+ o=new('Part::MultiFuse',name)
+ o.Shapes=list(items);o.Refine=True
+ for i in items:i.Visibility=False
+ return o
+def cut(name,a,b):
+ o=new('Part::Cut',name)
+ o.Base=a;o.Tool=b;o.Refine=True
+ a.Visibility=b.Visibility=False
+ return o
+def axle():return cy(-75,0,33,2.75,150,X,'M5 pivot axis')
+ice=(.91,.90,.84)
+silver=(.63,.65,.68)
+def finish(name,o,axis=Z,col=ice):
+ o.Label=name+' | '+o.Label
+ d.recompute()
+ s=o.Shape.copy()
+ assert s.isValid() and len(s.Solids)==1,(name,len(s.Solids))
+ o.ViewObject.ShapeColor=col;o.ViewObject.DisplayMode='Shaded';o.ViewObject.Deviation=.15
+ parts.append(o)
+ s.Placement=A.Placement(V(),A.Rotation(axis,Z)).multiply(s.Placement)
+ b=s.BoundBox
+ s.translate(V(-b.XMin,-b.YMin,-b.ZMin))
+ m=MeshPart.meshFromShape(Shape=s,LinearDeflection=.025,AngularDeflection=.14,Relative=False)
+ print(name,round(s.Volume),m.isSolid(),flush=True)
+ assert m.isSolid(),name
+ m.write(out+'/Print/'+name+'.stl')
+corners=[(x,y) for x in (-47,47) for y in (-47,47)]
+shell=cut('Hollow perimeter',rnd(-54,-54,0,108,108,66,9),rnd(-51,-51,-1,102,102,68,6))
+tube=cut('70 mm air path',cy(0,15,0,37.6,66),cy(0,15,-1,35,68))
+body=join('Duct and lower compartment',shell,tube,box(-52,-25,0,104,3,66,'Divider'),box(-3,51,0,6,2,66),*[cy(x,y,0,5.6,66) for x,y in corners])
+body=cut('Lead passage',body,box(-4,-27,60,8,10,7))
+body=cut('Pivot bores',body,axle())
+body=cut('Eight screw pilots',body,join('Pilot pattern',*[cy(x,y,z,1.3,15) for x,y in corners for z in [-1,52]]))
+finish('Housing',body)
+def guard(z):
+ p=cut('Circular opening',rnd(-54,-54,z,108,108,2.4,9),cy(0,15,z-1,35,5))
+ p=cut('Fastener clearance',p,join('Four corners',*[cy(x,y,z-1,1.75,5) for x,y in corners]))
+ bars=[box(-36,15+i*6-.75,z,72,1.5,2.4,'Horizontal rib') for i in range(-5,6)]
+ bars.extend(box(i*14-.7,-21,z,1.4,72,2.4,'Vertical rib') for i in range(-2,3))
+ return join('Printed lattice',p,*bars)
+front=cut('M7 control opening',guard(-2.4),cy(-30,-38,-4,3.7,6))
+finish('Front',front)
+rear=guard(66)
+# Saddle plus two tie channels crossing underneath motor
+saddle=box(-12.9,4.25,21,25.8,3,45,'Motor bed')
+for z in (27,41):
+ saddle=cut('Cable tie recess',saddle,box(-14,5.85,z,28,2,3.6))
+rails=[]
+for x in [-12.9,10.35]:
+ rail=box(x,4.25,21,2.55,15,45,'Motor cheek')
+ for z in (27,41):rail=cut('Tie window',rail,box(x-1,5.85,z,5,3.3,3.6))
+ rails.append(rail)
+rear=join('Motor carrier',rear,box(-15,3,66,30,24,2.4),saddle,*rails)
+rear=cut('USB C socket',rear,box(30-usb[0]/2,-38-usb[1]/2,65,*usb,5))
+finish('RearCarrier',rear,-Z)
+base=rnd(-64,-12,0,128,90,6,10)
+base.Placement=A.Placement(V(0,-71,0),A.Rotation(X,90))
+arms=[]
+for x in [-62,55]:
+ arms.extend([box(x,-72,20,7,72,26,'Upright'),cy(x,0,33,13,7,X,'Round crown')])
+stand=cut('Through pivots',join('Yoke',base,*arms),axle())
+finish('Stand',stand,Y)
+# Section coordinates: radial station, tangential sweep, projected chord, rise, thickness
+sections=[(8,0,4,8,2.5),(13,-1,7,9,2.2),(21,-1,12,9,1.9),(27,1,14,8,1.7),(30,4,10,6,1.6),(31.7,5,4,3,1.5)]
+def blade(i):
+ profiles=[]
+ spin=A.Rotation(Z,i*360/7)
+ for r,t,c,h,k in sections:
+  sk=new('Sketcher::SketchObject','Station '+str(r)+' mm')
+  sk.Placement=A.Placement(C+spin.multVec(V(r,t,11)),spin.multiply(A.Rotation(Y,Z,X,'ZXY')))
+  a=V(-c/2,-h/2-k/2,0);b=V(c/2,h/2-k/2,0)
+  e=V(c/2,h/2+k/2,0);f=V(-c/2,-h/2+k/2,0)
+  sk.addGeometry([Part.Arc(a,V(0,.85-k/2,0),b),Part.LineSegment(b,e),Part.Arc(e,V(0,.85+k/2,0),f),Part.LineSegment(f,a)],False)
+  sk.Visibility=False;profiles.append(sk)
+ loft=new('Part::Loft','Swept vane '+str(i+1))
+ loft.Sections=profiles;loft.Solid=True
+ return loft
+rotor=join('Seven vanes and hub',cy(0,15,4,10.7,14,Z,'Hub'),*[blade(i) for i in range(7)])
+rotor=cut('Shaft bore',rotor,cy(0,15,3,shaftHole/2,16))
+finish('Impeller',rotor,Z,(1.,.38,.045))
+print('Rotor bounds',rotor.Shape.optimalBoundingBox(),rotor.Shape.Solids[0].CenterOfMass)
+def grip(p,n,r,l):
+ ribs=[]
+ for i in range(24):
+  q=p+A.Rotation(n,i*15).multVec(Y*r)
+  ribs.append(cy(*q,.65,l,n,'Flute'))
+ return join('Fluted rim',cy(*p,r,l,n),*ribs)
+for sign,label in [(1,'Right'),(-1,'Left')]:
+ n=X*sign;p=V(62*sign,0,33)
+ knob=grip(p,n,10,8)
+ hexagon=new('Part::Prism','8 mm hex head socket')
+ hexagon.Polygon=6;hexagon.Circumradius=8.35/math.sqrt(3);hexagon.Height=5
+ place(hexagon,p+n*4,n)
+ knob=cut('Captive head',cut('M5 clearance',knob,axle()),hexagon)
+ finish(label+'Pivot',knob,n,silver)
+dial=cut('6 mm control shaft',grip(V(-30,-38,-17),Z,9,11),cy(-30,-38,-15,3.1,11))
+finish('Dial',dial,Z,silver)
+d.recompute()
+for i,o in enumerate(parts):
+ for other in parts[:i]:
+  if o.Shape.BoundBox.intersect(other.Shape.BoundBox):
+   v=o.Shape.common(other.Shape).Volume
+   assert abs(v)<.001,(o.Label,other.Label,v)
+print('Clear',len(d.Objects))
+view=G.activeDocument().activeView()
+view.setCameraOrientation(A.Rotation(Y,160).multiply(A.Rotation(X,-9)))
+view.fitAll()
+view.zoomIn()
+d.saveAs(out+'/DriftII.FCStd')
+Part.export(parts,out+'/DriftII.step')
+view.saveImage(out+'/Preview.png',1200,1000,'Current')
+# Separate sizing strip. Not part of assembled product.
+strip=Part.makeBox(72,31,2.4)
+strip=strip.cut(Part.makeCylinder(2,4,V(0,0,-1)))
+for x,diam in [(6,1.9),(14,2),(22,2.1),(30,2.2),(40,6.2),(52,7.4)]:
+ strip=strip.cut(Part.makeCylinder(diam/2,5,V(x,7,-1)))
+strip=strip.cut(Part.makeBox(usb[0],usb[1],5,V(5,16,-1)))
+strip=strip.cut(Part.makeBox(20.7,15.5,5,V(45,13,-1)))
+gauge=MeshPart.meshFromShape(Shape=strip,LinearDeflection=.025,AngularDeflection=.14,Relative=False)
+assert gauge.isSolid()
+gauge.write(out+'/Print/FitStrip.stl')
