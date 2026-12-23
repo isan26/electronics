@@ -2,6 +2,8 @@
 
 This guide describes a 2.54 mm isolated-pad perfboard build. Use a 50 x 70 mm board as a starting size, then dry-fit the actual SuperMini and socket before cutting or soldering. SuperMini boards are third-party clones, not a standardized mechanical footprint.
 
+The editable [KiCad schematic](attiny85-programmer.kicad_sch) and [KiCad project](attiny85-programmer.kicad_pro) document this circuit. Keep the project symbol library and symbol table alongside the project. The schematic is for the perfboard build, not a verified PCB layout; its SuperMini pin numbers are schematic references and must be checked against the actual module.
+
 ## SuperMini reference
 
 The reference is the common 16-pin Nologo ESP32-C3 Super Mini layout used by Espressif's Arduino core variant. With the USB-C connector at the top and the module viewed from above, the headers are:
