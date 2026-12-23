@@ -18,7 +18,7 @@ targets or fuse programming.
 Read the [device user guide](docs/USER_GUIDE.md) for the complete workflow:
 build an ATtiny program, find the USB serial port, flash and verify it with
 avrdude, update the ESP32-C3 programmer firmware, or replay a saved image.
-On Linux, the guide also covers the `flash_attiny.py` helper, which checks the
+On macOS and Linux, the guide also covers the `flash_attiny.py` helper, which checks the
 target, opens a graphical project-folder picker, builds, flashes, and verifies.
 
 Before using the socket, check the target notch against the pin-1 mark and
@@ -37,7 +37,7 @@ pre-power checks.
 - [firmware/](firmware/) — ESP32-C3 programmer firmware and host-side protocol
   tests.
 - [target-test/](target-test/) — example ATtiny85 program built to Intel HEX.
-- [flash_attiny.py](flash_attiny.py) — guided Linux flashing helper.
+- [flash_attiny.py](flash_attiny.py) — guided macOS/Linux flashing helper.
 - [GLOSSARY.md](GLOSSARY.md) — project terms.
 - [docs/adr/0001-attiny85-stk500v1.md](docs/adr/0001-attiny85-stk500v1.md) —
   target and host-protocol decision.

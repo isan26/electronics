@@ -65,11 +65,17 @@ def select_port():
 
 def check_ready(port):
     print(f"Checking programmer and ATtiny85 on {port}...", flush=True)
-    output = run_command(
-        ["avrdude", "-c", "stk500v1", "-p", "t85", "-P", port, "-b", "19200",
-         "-U", "signature:r:-:h"],
-        capture=True, timeout=30,
-    )
+    try:
+        output = run_command(
+            ["avrdude", "-c", "stk500v1", "-p", "t85", "-P", port, "-b", "19200",
+             "-U", "signature:r:-:h"],
+            capture=True, timeout=30,
+        )
+    except FlashError as exc:
+        raise FlashError(
+            f"{exc}\nCheck that: no serial monitor has {port} open; the ATtiny85 is "
+            "seated with its notch at pin 1; and the programmer firmware is installed."
+        ) from exc
     try:
         signature = tuple(int(value.strip(), 0) for value in output.strip().split(","))
     except ValueError as exc:
@@ -79,23 +85,86 @@ def check_ready(port):
     print("Ready: programmer responded and the ATtiny85 signature is 1E 93 0B.")
 
 
-def select_project():
+IS_MAC = sys.platform == "darwin"
+
+# Common install locations that may be missing from PATH (pip --user, PlatformIO
+# installer, Homebrew).
+EXTRA_TOOL_DIRS = [
+    Path.home() / ".platformio" / "penv" / "bin",
+    Path.home() / ".local" / "bin",
+    *sorted(Path.home().glob("Library/Python/*/bin"), reverse=True),
+    Path("/opt/homebrew/bin"),
+    Path("/usr/local/bin"),
+]
+
+INSTALL_HINTS = {
+    "pio": "python3 -m pip install --user platformio "
+           "(or see https://docs.platformio.org/en/latest/core/installation/)",
+    "avrdude": ("brew install avrdude (or download the macOS build from "
+                "https://github.com/avrdudes/avrdude/releases)") if IS_MAC
+               else "sudo apt install avrdude (or your distribution's package manager)",
+}
+
+
+def find_tool(name):
+    """Return True if name is runnable, adding its directory to PATH if needed."""
+    if shutil.which(name):
+        return True
+    for directory in EXTRA_TOOL_DIRS:
+        if (directory / name).is_file() and os.access(directory / name, os.X_OK):
+            os.environ["PATH"] = f"{directory}{os.pathsep}{os.environ.get('PATH', '')}"
+            print(f"Using {name} from {directory} (not on PATH).")
+            return True
+    return False
+
+
+def check_dependencies():
+    missing = [name for name in ("pio", "avrdude") if not find_tool(name)]
+    if missing:
+        lines = ["Missing required tools. Install them, then run this script again:"]
+        lines += [f"  - {name}: {INSTALL_HINTS[name]}" for name in missing]
+        lines.append("See docs/USER_GUIDE.md for details.")
+        raise FlashError("\n".join(lines))
+
+
+def folder_picker_command():
+    """Return a graphical folder-picker command, or None to prompt in the terminal."""
+    if IS_MAC and shutil.which("osascript"):
+        return ["osascript", "-e",
+                'POSIX path of (choose folder with prompt '
+                '"Select the ATtiny85 PlatformIO project folder")']
+    if (sys.platform.startswith("linux") and shutil.which("zenity")
+            and (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))):
+        return ["zenity", "--file-selection", "--directory",
+                "--title=Select the ATtiny85 PlatformIO project folder"]
+    return None
+
+
+def pick_folder():
+    command = folder_picker_command()
+    if command is None:
+        if sys.platform.startswith("linux"):
+            print("Tip: install zenity (sudo apt install zenity) for a graphical folder picker.")
+        selected = input("Path to the ATtiny85 PlatformIO project folder: ").strip()
+        if not selected:
+            raise FlashError("No project folder entered.")
+        return os.path.expanduser(selected.strip("'\""))
     try:
-        result = subprocess.run(
-            ["zenity", "--file-selection", "--directory",
-             "--title=Select the ATtiny85 PlatformIO project folder"],
-            text=True, capture_output=True, check=False,
-        )
+        result = subprocess.run(command, text=True, capture_output=True, check=False)
     except OSError as exc:
         raise FlashError(f"Could not open the graphical folder picker: {exc}") from exc
-    if result.returncode == 1 and not result.stderr.strip():
+    if result.returncode == 1 and (not result.stderr.strip() or "(-128)" in result.stderr):
         raise FlashError("Folder selection cancelled.")
     if result.returncode != 0:
         raise FlashError(f"Folder picker failed: {result.stderr.strip() or result.returncode}")
     selected = result.stdout.rstrip("\n")
     if not selected:
         raise FlashError("The folder picker returned no project folder.")
-    project = Path(selected)
+    return selected
+
+
+def select_project():
+    project = Path(pick_folder())
     if not project.is_dir() or not (project / "platformio.ini").is_file():
         raise FlashError("Select a project folder containing platformio.ini.")
     return project.resolve()
@@ -127,9 +196,7 @@ def select_environment(project):
 
 
 def main():
-    for executable in ("pio", "avrdude", "zenity"):
-        if not shutil.which(executable):
-            raise FlashError(f"Missing dependency: {executable}. See docs/USER_GUIDE.md.")
+    check_dependencies()
 
     print("Disconnect USB before inserting the target; align its notch, then reconnect USB.")
     port = select_port()

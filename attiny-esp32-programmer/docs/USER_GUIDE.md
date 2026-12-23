@@ -29,17 +29,28 @@ There are two separate firmware projects in this repository:
 Do not send the ESP32-C3 firmware binary to the ATtiny85, or an ATtiny HEX file
 to the ESP32-C3.
 
-## Guided flashing on Linux
+## Guided flashing (macOS and Linux)
 
-The flashing helper uses terminal prompts and a graphical folder picker. It
-requires Python 3, PlatformIO Core (`pio`), `avrdude`, Zenity, and a graphical
-desktop session. For example, on Debian/Ubuntu install the system tools with
-`sudo apt install avrdude zenity`; install PlatformIO Core separately.
+The flashing helper uses terminal prompts and a folder picker. It requires
+Python 3, PlatformIO Core (`pio`), and `avrdude`:
+
+- **macOS:** `python3 -m pip install --user platformio`, and `brew install
+  avrdude` (or the macOS build from the
+  [avrdude releases](https://github.com/avrdudes/avrdude/releases)). The
+  folder picker uses the built-in `osascript`.
+- **Linux (Debian/Ubuntu):** `sudo apt install avrdude zenity`, and install
+  PlatformIO Core separately. Zenity is optional; without it, or without a
+  graphical session, the helper asks you to type the project folder path.
+
+The helper checks for these tools at startup and lists any that are missing
+with the command to install them. If `pio` is installed but not on `PATH`
+(for example in `~/.platformio/penv/bin` or the pip user `bin` folder), the
+helper finds and uses it automatically.
 
 From the `attiny-esp32-programmer` directory, run:
 
 ```sh
-python3 flash_attiny.py
+./flash_attiny.py
 ```
 
 1. Disconnect USB, insert the ATtiny85 with its notch aligned to pin 1, and
@@ -49,7 +60,7 @@ python3 flash_attiny.py
    several, select the programmer from the list. Other ESP32 devices can share
    this USB ID, so the helper checks communication and the ATtiny85 signature
    before reporting that it is ready. Close any serial monitor first.
-3. Use the graphical picker to select a trusted PlatformIO project folder
+3. Use the folder picker (or type the path) to select a trusted PlatformIO project folder
    containing `platformio.ini`. The helper builds an environment configured
    with `board = attiny85`; if there are several, choose one. PlatformIO
    projects can execute build scripts, so only select projects you trust.

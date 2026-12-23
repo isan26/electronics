@@ -141,5 +141,34 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("Success", output)
 
 
+class DependencyTests(unittest.TestCase):
+    def test_missing_tools_are_listed_with_install_hints(self):
+        with (mock.patch("flash_attiny.shutil.which", return_value=None),
+              mock.patch("flash_attiny.EXTRA_TOOL_DIRS", [])):
+            with self.assertRaises(flash_attiny.FlashError) as caught:
+                flash_attiny.check_dependencies()
+        message = str(caught.exception)
+        self.assertIn("pio: " + flash_attiny.INSTALL_HINTS["pio"], message)
+        self.assertIn("avrdude: " + flash_attiny.INSTALL_HINTS["avrdude"], message)
+
+    def test_tool_outside_path_is_added_to_path(self):
+        with tempfile.TemporaryDirectory() as directory:
+            tool = Path(directory) / "pio"
+            tool.write_text("#!/bin/sh\n")
+            tool.chmod(0o755)
+            with (mock.patch("flash_attiny.shutil.which", return_value=None),
+                  mock.patch("flash_attiny.EXTRA_TOOL_DIRS", [Path(directory)]),
+                  mock.patch.dict(os.environ, {"PATH": "/usr/bin"}),
+                  contextlib.redirect_stdout(io.StringIO())):
+                self.assertTrue(flash_attiny.find_tool("pio"))
+                self.assertTrue(os.environ["PATH"].startswith(directory))
+
+    def test_without_picker_the_path_is_typed(self):
+        with (mock.patch("flash_attiny.folder_picker_command", return_value=None),
+              mock.patch("builtins.input", return_value="'~/proj'"),
+              contextlib.redirect_stdout(io.StringIO())):
+            self.assertEqual(flash_attiny.pick_folder(), os.path.expanduser("~/proj"))
+
+
 if __name__ == "__main__":
     unittest.main()
