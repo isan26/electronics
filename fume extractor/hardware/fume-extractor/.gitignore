@@ -1,3 +1,6 @@
 .kicad-mcp/
 output/
 *.kicad_prl
+.history/
+~*.lck
+.DS_Store
