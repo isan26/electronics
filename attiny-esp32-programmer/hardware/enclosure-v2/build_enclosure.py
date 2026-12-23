@@ -1,7 +1,9 @@
 """Parametric two-piece enclosure for the ATtiny85 programmer perfboard (v2).
 
-Run inside FreeCAD (Macro > Macros... > build_enclosure.py) or headless with
-``freecadcmd build_enclosure.py``. It writes ``enclosure_v2.FCStd`` plus STEP and
+Run inside FreeCAD (Macro > Macros... > build_enclosure.py) or headless from
+this directory with
+``freecadcmd -c "import sys; sys.path.insert(0, '.'); import build_enclosure; build_enclosure.build()"``
+(``freecadcmd build_enclosure.py`` does not run it as ``__main__``). It writes ``enclosure_v2.FCStd`` plus STEP and
 STL exports next to this file.
 
 The generated document is fully parametric: every dimension lives in the
