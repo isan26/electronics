@@ -8,26 +8,29 @@ import Part
 OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 CASE_WIDTH = 76.0
-CASE_LENGTH = 64.0
+CASE_LENGTH = 49.0
 WALL = 2.4
 FLOOR = 2.4
-BASE_HEIGHT = 11.5
+BASE_HEIGHT = 8.5
 LID_HEIGHT = 10.9
-LID_ROOF = 3.0
+LID_ROOF = 1.5
 OUTER_CORNER_FILLET = 2.0
 LID_TRANSPARENCY = 72
 
 BOARD_WIDTH = 54.0
 BOARD_LENGTH = 43.0
-BOARD_THICKNESS = 1.6
+BOARD_THICKNESS = 1.3
 BOARD_BOTTOM = BASE_HEIGHT - BOARD_THICKNESS
-BOARD_SUPPORT_THICKNESS = 1.2
-BOARD_SUPPORT_INSET = 0.8
-BOARD_SUPPORT_END_CLEARANCE = 3.0
 
-ESP32_TOTAL_THICKNESS = 2.5
+UNDERSIDE_PROJECTION = 3.0
+ESP32_STACK_THICKNESS = 4.2
+ESP32_WIDTH = 18.0
+ESP32_LENGTH = 23.0
+ESP32_CUTOUT_CLEARANCE = 1.0
 USB_TOTAL_THICKNESS = 5.5
 USB_PROJECTION = 2.0
+USB_WIDTH = 9.0
+USB_LENGTH = 3.4
 
 INSERT_BOSS_RADIUS = 4.0
 INSERT_PILOT_DIAMETER = 4.0
@@ -35,6 +38,7 @@ INSERT_PILOT_DEPTH = 5.0
 SCREW_CLEARANCE_DIAMETER = 3.3
 SCREW_COUNTERBORE_DIAMETER = 6.2
 SCREW_COUNTERBORE_DEPTH = 2.2
+SCREW_SUPPORT_THICKNESS = 3.0
 SCREW_EDGE_OFFSET = 5.5
 
 SOCKET_OPENING_WIDTH = 16.0
@@ -43,7 +47,7 @@ SOCKET_LOCAL_X = 31.0
 SOCKET_LOCAL_Y = 33.0
 BUTTON_OPENING_DIAMETER = 9.0
 BUTTON_LOCAL_X = 15.0
-BUTTON_LOCAL_Y = 33.0
+BUTTON_LOCAL_Y = 36.0
 POWER_LED_LOCAL_X = 13.4
 POWER_LED_LOCAL_Y = 11.0
 ACTIVITY_LED_LOCAL_X = 48.5
@@ -54,6 +58,9 @@ USB_OPENING_HEIGHT = 6.5
 BOARD_X = (CASE_WIDTH - BOARD_WIDTH) / 2.0
 BOARD_Y = CASE_LENGTH - WALL - BOARD_LENGTH
 BOARD_TOP = BOARD_BOTTOM + BOARD_THICKNESS
+BED_TOP = BOARD_BOTTOM - UNDERSIDE_PROJECTION
+ESP32_X = BOARD_X + (BOARD_WIDTH - ESP32_WIDTH) / 2.0
+ESP32_Y = BOARD_Y + BOARD_LENGTH - ESP32_LENGTH
 LID_BASE = BASE_HEIGHT
 LID_TOP = LID_BASE + LID_HEIGHT
 SOCKET_X = BOARD_X + SOCKET_LOCAL_X
@@ -150,13 +157,18 @@ parameter_rows = [
     ("Outside corner fillet", OUTER_CORNER_FILLET, "Vertical outside corners"),
     ("Perfboard width", BOARD_WIDTH, "Measured; mm"),
     ("Perfboard length", BOARD_LENGTH, "Board only; USB-C projects 2 mm"),
-    ("Perfboard thickness", BOARD_THICKNESS, "Nominal FR-4"),
-    ("Board underside Z", BOARD_BOTTOM, "Board rests on edge support rails"),
-    ("ESP32 underside stack", ESP32_TOTAL_THICKNESS, "Perfboard plus ESP32"),
-    ("USB-C underside stack", USB_TOTAL_THICKNESS, "Perfboard plus connector"),
+    ("Perfboard thickness", BOARD_THICKNESS, "Measured"),
+    ("Board underside Z", BOARD_BOTTOM, "Component face is at the base seam"),
+    ("Flat bed Z", BED_TOP, "Assumes 3 mm uniform underside projection"),
+    ("Underside projection", UNDERSIDE_PROJECTION, "Assumed uniform including solder"),
+    ("ESP32 stack thickness", ESP32_STACK_THICKNESS, "Measured including perfboard"),
+    ("ESP32 board size", "{} x {}".format(ESP32_WIDTH, ESP32_LENGTH), "Centered position is approximate"),
+    ("USB-C stack thickness", USB_TOTAL_THICKNESS, "Measured including perfboard"),
+    ("USB housing footprint", "{} x {}".format(USB_WIDTH, USB_LENGTH), "Measured width and length"),
     ("M3 insert pilot diameter", INSERT_PILOT_DIAMETER, "Verify against actual insert"),
     ("M3 insert pilot depth", INSERT_PILOT_DEPTH, "Blind bore in base bosses"),
     ("Screw clearance diameter", SCREW_CLEARANCE_DIAMETER, "M3 through-hole"),
+    ("Screw support thickness", SCREW_SUPPORT_THICKNESS, "Local lid pads under counterbores"),
     ("Socket opening", "{} x {}".format(SOCKET_OPENING_WIDTH, SOCKET_OPENING_LENGTH), "Oversized for placement tolerance"),
     ("Button opening diameter", BUTTON_OPENING_DIAMETER, "Through-opening"),
     ("USB opening", "{} x {}".format(USB_OPENING_WIDTH, USB_OPENING_HEIGHT), "Base side-wall slot"),
@@ -197,12 +209,6 @@ base_feature = add_step(
     doc, base_steps, "BaseShell", "01 - Floor and perimeter walls", base_shape
 )
 
-rail_y = BOARD_Y + BOARD_SUPPORT_END_CLEARANCE
-rail_length = BOARD_LENGTH - 2.0 * BOARD_SUPPORT_END_CLEARANCE
-rail_z = BOARD_BOTTOM - BOARD_SUPPORT_THICKNESS
-left_rail_width = BOARD_X + BOARD_SUPPORT_INSET - WALL
-right_rail_x = BOARD_X + BOARD_WIDTH - BOARD_SUPPORT_INSET
-right_rail_width = CASE_WIDTH - WALL - right_rail_x
 base_shape = fillet_outer_vertical_corners(
     base_shape,
     CASE_WIDTH,
@@ -219,27 +225,28 @@ base_feature = add_step(
     base_shape,
     base_feature,
 )
-base_shape = base_shape.fuse(
-    Part.makeBox(
-        left_rail_width,
-        rail_length,
-        BOARD_SUPPORT_THICKNESS,
-        App.Vector(WALL, rail_y, rail_z),
-    )
+bed = Part.makeBox(
+    CASE_WIDTH - 2.0 * WALL,
+    CASE_LENGTH - 2.0 * WALL,
+    BED_TOP - FLOOR,
+    App.Vector(WALL, WALL, FLOOR),
 )
-base_shape = base_shape.fuse(
-    Part.makeBox(
-        right_rail_width,
-        rail_length,
-        BOARD_SUPPORT_THICKNESS,
-        App.Vector(right_rail_x, rail_y, rail_z),
-    )
+esp32_cutout = Part.makeBox(
+    ESP32_WIDTH + 2.0 * ESP32_CUTOUT_CLEARANCE,
+    ESP32_LENGTH + ESP32_CUTOUT_CLEARANCE + 0.1,
+    BED_TOP - FLOOR + 0.1,
+    App.Vector(
+        ESP32_X - ESP32_CUTOUT_CLEARANCE,
+        ESP32_Y - ESP32_CUTOUT_CLEARANCE,
+        FLOOR,
+    ),
 )
+base_shape = base_shape.fuse(bed.cut(esp32_cutout))
 base_feature = add_step(
     doc,
     base_steps,
-    "BoardEdgeSupports",
-    "03 - Board edge support rails",
+    "BoardSupportBed",
+    "03 - Flat bed with ESP32 cutout",
     base_shape,
     base_feature,
 )
@@ -409,6 +416,23 @@ lid_feature = add_step(
 )
 
 for x, y in SCREW_CENTERS:
+    lid_shape = lid_shape.fuse(
+        Part.makeCylinder(
+            INSERT_BOSS_RADIUS,
+            SCREW_SUPPORT_THICKNESS - LID_ROOF,
+            App.Vector(x, y, LID_TOP - SCREW_SUPPORT_THICKNESS),
+        )
+    )
+lid_feature = add_step(
+    doc,
+    lid_steps,
+    "ScrewSupportPads",
+    "06 - Reinforced screw support pads",
+    lid_shape,
+    lid_feature,
+)
+
+for x, y in SCREW_CENTERS:
     through_hole = Part.makeCylinder(
         SCREW_CLEARANCE_DIAMETER / 2.0,
         LID_HEIGHT + 0.2,
@@ -424,7 +448,7 @@ lid_feature = add_step(
     doc,
     lid_steps,
     "ScrewHolesAndCounterbores",
-    "06 - M3 clearance holes and head counterbores",
+    "07 - M3 clearance holes and head counterbores",
     lid_shape,
     lid_feature,
 )
@@ -452,15 +476,15 @@ make_reference(
     doc,
     fit_references,
     "Esp32Reference",
-    "ESP32-C3 module below copper face (approx.)",
+    "ESP32-C3 board below perfboard (position approximate)",
     Part.makeBox(
-        18.0,
-        22.0,
-        ESP32_TOTAL_THICKNESS - BOARD_THICKNESS,
+        ESP32_WIDTH,
+        ESP32_LENGTH,
+        ESP32_STACK_THICKNESS - BOARD_THICKNESS,
         App.Vector(
-            BOARD_X + (BOARD_WIDTH - 18.0) / 2.0,
-            BOARD_Y + BOARD_LENGTH - 22.0,
-            BOARD_BOTTOM - (ESP32_TOTAL_THICKNESS - BOARD_THICKNESS),
+            ESP32_X,
+            ESP32_Y,
+            BOARD_TOP - ESP32_STACK_THICKNESS,
         ),
     ),
     (0.1, 0.25, 0.65),
@@ -520,14 +544,14 @@ make_reference(
     doc,
     fit_references,
     "UsbConnectorReference",
-    "USB-C connector below board (approx.)",
+    "USB-C connector clearance envelope (height approximate)",
     Part.makeBox(
-        USB_OPENING_WIDTH - 2.0,
-        USB_PROJECTION,
-        4.0,
+        USB_WIDTH,
+        USB_LENGTH,
+        USB_TOTAL_THICKNESS - BOARD_THICKNESS,
         App.Vector(
-            CASE_WIDTH / 2.0 - (USB_OPENING_WIDTH - 2.0) / 2.0,
-            CASE_LENGTH - WALL,
+            CASE_WIDTH / 2.0 - USB_WIDTH / 2.0,
+            CASE_LENGTH - WALL + USB_PROJECTION - USB_LENGTH,
             BOARD_TOP - USB_TOTAL_THICKNESS,
         ),
     ),
@@ -566,6 +590,30 @@ for reference in fit_references.Group:
                 reference.Label, collision
             )
         )
+
+board_collision = base_feature.Shape.common(
+    doc.getObject("PerfboardReference").Shape
+).Volume
+if board_collision > 0.01:
+    raise RuntimeError(
+        "Perfboard collides with the base by {:.2f} mm^3".format(board_collision)
+    )
+
+esp32_collision = base_feature.Shape.common(
+    doc.getObject("Esp32Reference").Shape
+).Volume
+if esp32_collision > 0.01:
+    raise RuntimeError(
+        "ESP32 envelope collides with the base by {:.2f} mm^3".format(esp32_collision)
+    )
+
+usb_collision = base_feature.Shape.common(
+    doc.getObject("UsbConnectorReference").Shape
+).Volume
+if usb_collision > 0.01:
+    raise RuntimeError(
+        "USB connector envelope collides with the base by {:.2f} mm^3".format(usb_collision)
+    )
 
 assembly_intersection = base_feature.Shape.common(lid_feature.Shape).Volume
 if assembly_intersection > 0.01:

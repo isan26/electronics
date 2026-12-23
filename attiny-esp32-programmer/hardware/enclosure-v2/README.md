@@ -1,7 +1,7 @@
 # ATtiny85 programmer enclosure — v2
 
 Two-piece, screw-ear enclosure built from the sketch in
-`../../pictures/IMG_0670.HEIC`. The base holds the perfboard on a solid bed;
+`../../pictures/IMG_0670.jpg`. The base holds the perfboard on a solid bed;
 the transparent lid covers the components and is fastened with four M3 screws
 into brass heat-set inserts in external corner ears.
 
