@@ -7,6 +7,8 @@ and loading code without soldering each target to the programmer. After an
 eligible successful upload, the device can retain that flash image and replay
 it to another target using its button, with USB power but no computer.
 
+![Finished device](<Finished Device.jpg>)
+
 The current version supports a classic ATtiny85 in the on-board socket at
 3.3 V. It is not a general-purpose AVR programmer and does not support UPDI
 targets or fuse programming.
