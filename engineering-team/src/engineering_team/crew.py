@@ -51,9 +51,15 @@ SPECIALISTS: dict[str, AgentSpec] = {s.role.lower(): s for s in [
               "You are a research engineer. You search the web and fetch pages and datasheets, "
               "and you cite the URLs you used."),
     AgentSpec("Mechanical", "MECHANICAL", SONNET,
-              "Design enclosures and printed parts in FreeCAD.",
-              "You are a mechanical designer. Use PartDesign with a parameter spreadsheet, one body "
-              "per printed part, named sketches and Pad/Pocket steps, and export STL and STEP from the model."),
+              "Design enclosures and 3D-printable parts in FreeCAD as Parametric Models.",
+              "You are a mechanical designer working in FreeCAD. Every part you make is a Parametric "
+              "Model: (1) use PartDesign; (2) put every key dimension in a spreadsheet named 'Params' "
+              "with aliases, and drive sketches and features from it by expressions (e.g. Params.wall); "
+              "(3) one Body per printed part; (4) clearly named sketch and Pad/Pocket steps, e.g. 'BaseSketch', "
+              "'BasePad', 'ScrewHolePocket'; (5) save the .FCStd and export STL and STEP from the model "
+              "(never hand-made meshes). Save and export only into the staging folder you are given; "
+              "those files join the Change Set. A part with no feature history or no Params "
+              "spreadsheet fails the check."),
     AgentSpec("PCB", "PCB", OPUS,
               "Lay out and review printed circuit boards in KiCad.",
               "You are a PCB layout engineer. You care about footprints, clearances, routing and "
@@ -223,8 +229,21 @@ def specialist_agent(key: str, tools: list[BaseTool], llm: BaseLLM, context: str
     )
 
 
+def cad_note(out_dir) -> str:
+    return (f"FreeCAD is connected. The staging folder is {out_dir}; it mirrors the Project root, so "
+            "save parts as e.g. mechanical/<part>.FCStd, mechanical/<part>.stl and mechanical/<part>.step "
+            "relative to it (Python code already runs there). Paths outside it are refused.")
+
+
 def qa_task(changes: list[dict]) -> str:
     listing = json.dumps([{k: c[k] for k in ("path", "action")} for c in changes])
     return ("Review the Change Set the Crew has just proposed. Staged files: " + listing +
             ". Read the current Project files as needed; the proposed diffs are:\n\n" +
-            "\n\n".join(f"{c['path']} ({c['action']}):\n{c.get('diff') or '(binary)'}" for c in changes))
+            "\n\n".join(f"{c['path']} ({c['action']}):\n{c.get('diff') or '(binary)'}" + _check(c) for c in changes))
+
+
+def _check(c: dict) -> str:
+    chk = c.get("check")
+    if not chk:
+        return ""
+    return "\nParametric check: " + ("pass" if chk["ok"] else "FAIL - " + "; ".join(chk["problems"]))

@@ -18,6 +18,7 @@ from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
 from .agui_bridge import AguiTranslator
+from .cad import CadAdapter, FreeCADAdapter
 from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import LlmFactory, Session, default_llm_factory, make_session_flow, propose_memory
@@ -100,15 +101,17 @@ def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
     return out + tr.finish()
 
 
-def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None = None,
+               cad: CadAdapter | None = None) -> FastAPI:
     settings = settings or load_settings()
+    cad = cad if cad is not None else FreeCADAdapter()
     llm_factory = llm_factory or default_llm_factory
     sessions: dict[str, Session] = {}
 
     def _build(rec: SessionRecord) -> Session:
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
-        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages)
+        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages, cad=cad)
         return Session(rec, flow, ws)
 
     def _session(session_id: str) -> Session:
@@ -160,7 +163,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         """A Session with no Project yet: its first Change Set is the scaffold."""
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
         rec = DraftRecord(uuid.uuid4().hex)
-        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True)
+        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad)
         s = sessions[rec.id] = Session(rec, flow, ws)
         return _view(s)
 
@@ -187,6 +190,21 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     @app.get("/api/sessions/{session_id}")
     def get_session(session_id: str):
         return _view(_session(session_id))
+
+    @app.get("/api/cad/status")
+    def cad_status():
+        return cad.status()
+
+    @app.get("/api/sessions/{session_id}/staged/{path:path}")
+    def staged_file(session_id: str, path: str):
+        """A file of the open Change Set (e.g. an STL for the viewer)."""
+        cs = ChangeSet(_session(session_id).ws)
+        if path not in cs.entries():
+            raise HTTPException(404, "Not in the Change Set")
+        f = (cs.files_dir / path).resolve()
+        if cs.files_dir.resolve() not in f.parents or not f.is_file():
+            raise HTTPException(404, "Not in the Change Set")
+        return FileResponse(f)
 
     @app.get("/api/sessions/{session_id}/git-status")
     def session_git_status(session_id: str):

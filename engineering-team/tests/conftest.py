@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from engineering_team.app import create_app
 from engineering_team.config import Settings
+from fake_cad import FakeCad
 
 
 @pytest.fixture
@@ -28,7 +29,7 @@ def projects_root(tmp_path):
 
 @pytest.fixture
 def make_client(projects_root):
-    def _make(llm=None, memory_llm=None, llms=None):
+    def _make(llm=None, memory_llm=None, llms=None, cad=None):
         """`llm` plays every agent not in `llms` (role -> LLM, e.g. {"Lead": ..., "QA": ...});
         `memory_llm` the Memory summariser (default: no change)."""
         from stub_llm import StubLLM
@@ -40,5 +41,6 @@ def make_client(projects_root):
         if llm is not None or llms:
             fallback = llm or StubLLM()
             factory = lambda role: memory_llm if role == "Memory" else llms.get(role, fallback)
-        return TestClient(create_app(Settings(projects_root=projects_root, app_dir=app_dir), llm_factory=factory))
+        return TestClient(create_app(Settings(projects_root=projects_root, app_dir=app_dir), llm_factory=factory,
+                                     cad=cad or FakeCad(available=False)))
     return _make

@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
+import StlViewer from "./StlViewer";
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string }
   | { kind: "tool"; id: string; name: string; args: string; done: boolean; agent?: string }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[] };
 
-type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null };
+type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
+  check?: { ok: boolean; problems: string[] }; preview?: "stl" };
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[] } | null };
@@ -28,6 +30,8 @@ export default function Session({ project: initial, onBack }: { project: Project
   const [reason, setReason] = useState("");
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
+  const [cad, setCad] = useState<{ available: boolean; message: string } | null>(null);
+  const sessionId = agentRef.current?.threadId;
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
   const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
@@ -43,6 +47,10 @@ export default function Session({ project: initial, onBack }: { project: Project
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
   const create = () => fetch(base ?? "/api/sessions", { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
+
+  useEffect(() => {
+    fetch("/api/cad/status").then(json).then(setCad).catch(() => {});
+  }, []);
 
   useEffect(() => {
     // Continue the Project's active Session if there is one, else start a new one.
@@ -158,6 +166,7 @@ export default function Session({ project: initial, onBack }: { project: Project
           ))}
         </select>}
       </header>
+      {cad && !cad.available && <p className="banner">{cad.message}</p>}
       {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
       <div className="chat">
         {items.map((it) =>
@@ -166,7 +175,12 @@ export default function Session({ project: initial, onBack }: { project: Project
               <h3>Change Set — {it.state === "open" ? it.message : it.state}</h3>
               {it.changes.map((c) => (
                 <details key={c.path} open={it.state === "open"}>
-                  <summary>{c.action} {c.path}</summary>
+                  <summary>{c.action} {c.path}
+                    {c.check && <span className={c.check.ok ? "check ok" : "check fail"}>
+                      {c.check.ok ? " ✓ Parametric Model" : ` ✗ failing: ${c.check.problems.join("; ")}`}</span>}
+                  </summary>
+                  {c.preview === "stl" && it.state === "open" && sessionId &&
+                    <StlViewer url={`/api/sessions/${sessionId}/staged/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
                   {c.diff !== null ? <pre className="diff">{c.diff.split("\n").map((l, n) => (
                     <span key={n} className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : ""}>{l}{"\n"}</span>
                   ))}</pre> : <p>(binary file, no text diff)</p>}

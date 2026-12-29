@@ -15,6 +15,7 @@ from pathlib import Path
 from .workspace import PathRefused, ProjectWorkspace
 
 STAGING = ".crew/staging"
+BINARY_EXT = (".fcstd", ".stl", ".step", ".stp", ".brep")
 
 
 class ChangeSet:
@@ -24,11 +25,35 @@ class ChangeSet:
         self.manifest = self.dir / "changeset.json"
 
     # -- staging --------------------------------------------------------------
+    @property
+    def files_dir(self) -> Path:
+        """Where staged files live; CAD tools write their output here too."""
+        return self.dir / "files"
+
     def entries(self) -> dict[str, str]:
         """path -> action ('add' | 'change' | 'delete')."""
-        if not self.manifest.is_file():
-            return {}
-        return json.loads(self.manifest.read_text())
+        entries = json.loads(self.manifest.read_text()) if self.manifest.is_file() else {}
+        return self._adopt(entries)
+
+    def _adopt(self, entries: dict[str, str]) -> dict[str, str]:
+        """Files a tool (e.g. FreeCAD) wrote straight into staging join the Change Set."""
+        if not self.files_dir.is_dir():
+            return entries
+        added = False
+        for f in sorted(self.files_dir.rglob("*")):
+            rel = f.relative_to(self.files_dir).as_posix()
+            if not f.is_file() or rel in entries or f.name.endswith((".FCBak", ".fcstd1")):
+                continue
+            try:
+                _, target = self._target(rel)
+            except PathRefused:
+                f.unlink(missing_ok=True)  # never applied; drop it
+                continue
+            entries[rel] = "change" if target.is_file() else "add"
+            added = True
+        if added:
+            self.manifest.write_text(json.dumps(entries, indent=1))
+        return entries
 
     def _target(self, path: str) -> tuple[str, Path]:
         target = self.ws.resolve(path)
@@ -70,12 +95,20 @@ class ChangeSet:
             old = _text(target) if action != "add" else ""
             new = _text(self.dir / "files" / rel) if action != "delete" else ""
             diff = None
-            if old is not None and new is not None:
+            if rel.lower().endswith(BINARY_EXT):
+                pass
+            elif old is not None and new is not None:
                 diff = "".join(difflib.unified_diff(
                     old.splitlines(True), new.splitlines(True),
                     fromfile="/dev/null" if action == "add" else f"a/{rel}",
                     tofile="/dev/null" if action == "delete" else f"b/{rel}"))
-            out.append({"path": rel, "action": action, "diff": diff})
+            item = {"path": rel, "action": action, "diff": diff}
+            if action != "delete" and rel.lower().endswith(".fcstd"):
+                from .cad import check_parametric
+                item["check"] = check_parametric(self.dir / "files" / rel)
+            if action != "delete" and rel.lower().endswith(".stl"):
+                item["preview"] = "stl"
+            out.append(item)
         return out
 
     # -- apply ----------------------------------------------------------------

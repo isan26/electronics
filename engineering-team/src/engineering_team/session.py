@@ -19,6 +19,7 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .workspace import PathRefused, ProjectWorkspace
 
@@ -44,7 +45,7 @@ LlmFactory = Callable[[str], BaseLLM]
 
 
 from .crew import (  # noqa: E402
-    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, default_llm_factory, lead_backstory,
+    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, cad_note, default_llm_factory, lead_backstory,
     model_for, qa_task, specialist_agent,
 )
 
@@ -163,7 +164,7 @@ def load_context(ws: ProjectWorkspace) -> str:
 
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
-    transcript: list[dict] | None = None, new_project: bool = False,
+    transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -198,7 +199,18 @@ def make_session_flow(
                 return tools
 
             def run_specialist(key: str, task: str) -> str:
-                agent = register(specialist_agent(key, tools_for(key), llm_factory(SPECIALISTS[key].role), context))
+                llm = llm_factory(SPECIALISTS[key].role)
+                if key == "mechanical":
+                    status = cad.status() if cad is not None else {"available": False, "message": NOT_CONNECTED}
+                    if not status["available"]:
+                        task = f"{status['message']} You cannot use FreeCAD in this run; say so.\n\n{task}"
+                    else:
+                        out_dir = ChangeSet(ws).files_dir
+                        with cad.tools(out_dir) as cad_tools:
+                            task = cad_note(out_dir) + "\n\n" + task
+                            agent = register(specialist_agent(key, tools_for(key) + list(cad_tools), llm, context))
+                            return agent.kickoff(task).raw
+                agent = register(specialist_agent(key, tools_for(key), llm, context))
                 return agent.kickoff(task).raw
 
             lead_tools = [*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist)]
