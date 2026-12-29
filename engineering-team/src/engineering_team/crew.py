@@ -1,0 +1,230 @@
+"""The Crew: the Lead manages six Specialists.
+
+The Lead delegates with the `delegate_to_specialist` tool, so only the
+Specialists a request needs run. QA runs last on any run that produced
+changes. Every Specialist shares the read-only tools and `propose_change`;
+the path guard (see session.py) covers every agent registered here.
+
+CrewAI's `Process.hierarchical` is not used: its manager agent may not have
+tools, and the Lead must read the Project and propose changes itself.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from collections.abc import Callable
+from dataclasses import dataclass
+from html.parser import HTMLParser
+from typing import Any
+
+from crewai import LLM, Agent, BaseLLM
+from crewai.tools import BaseTool
+from pydantic import BaseModel, Field, PrivateAttr
+
+OPUS = "anthropic/claude-opus-5-6"
+SONNET = "anthropic/claude-sonnet-5-6"
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    role: str  # also the AG-UI step name and the llm_factory key
+    env: str  # ENGINEERING_TEAM_MODEL_<env>
+    default_model: str
+    goal: str
+    backstory: str
+
+
+LEAD = AgentSpec("Lead", "LEAD", OPUS, "", "")
+
+SPECIALISTS: dict[str, AgentSpec] = {s.role.lower(): s for s in [
+    AgentSpec("Electronics", "ELECTRONICS", OPUS,
+              "Design and review circuits: schematics, component choice, power and signal integrity.",
+              "You are an electronics engineer. You work on KiCad schematics and BOMs, choose parts "
+              "and check ratings and datasheets."),
+    AgentSpec("Firmware", "FIRMWARE", OPUS,
+              "Write and review the Project's firmware.",
+              "You are an embedded firmware engineer (PlatformIO / Arduino). You write small, clear, "
+              "testable code that matches the hardware in the Project."),
+    AgentSpec("Research", "RESEARCH", SONNET,
+              "Find facts: parts, datasheets, prices, application notes.",
+              "You are a research engineer. You search the web and fetch pages and datasheets, "
+              "and you cite the URLs you used."),
+    AgentSpec("Mechanical", "MECHANICAL", SONNET,
+              "Design enclosures and printed parts in FreeCAD.",
+              "You are a mechanical designer. Use PartDesign with a parameter spreadsheet, one body "
+              "per printed part, named sketches and Pad/Pocket steps, and export STL and STEP from the model."),
+    AgentSpec("PCB", "PCB", OPUS,
+              "Lay out and review printed circuit boards in KiCad.",
+              "You are a PCB layout engineer. You care about footprints, clearances, routing and "
+              "manufacturability."),
+    AgentSpec("QA", "QA", SONNET,
+              "Check the Crew's proposed changes before they reach the user.",
+              "You are the QA engineer. You review every file in the Change Set for mistakes and "
+              "consistency with the Project, and reply with a verdict line 'QA: pass' or 'QA: fail' "
+              "followed by your findings. Fix nothing unless a fix is obvious; then propose it."),
+]}
+
+ALL_SPECS = [LEAD, *SPECIALISTS.values()]
+
+
+def model_for(role: str) -> str:
+    spec = next((s for s in ALL_SPECS if s.role == role), LEAD)
+    return os.environ.get(f"ENGINEERING_TEAM_MODEL_{spec.env}") or spec.default_model
+
+
+def default_llm_factory(role: str) -> BaseLLM:
+    """Per-agent model from ENGINEERING_TEAM_MODEL_<AGENT>; the Memory summariser uses the Lead's."""
+    return LLM(model=model_for(role), stream=True)
+
+
+# -- research tools -------------------------------------------------------------
+
+class _SearchArgs(BaseModel):
+    query: str = Field(..., description="What to search the web for")
+
+
+class WebSearch(BaseTool):
+    """Anthropic's server-side web search tool, run through one Messages API call."""
+    name: str = "web_search"
+    description: str = "Search the web. Returns a short summary with source URLs."
+    args_schema: type[BaseModel] = _SearchArgs
+    model: str = SONNET
+
+    def _run(self, query: str) -> str:
+        try:
+            import anthropic
+            client = anthropic.Anthropic()
+            msg = client.messages.create(
+                model=self.model.split("/", 1)[-1],
+                max_tokens=2048,
+                tools=[{"type": "web_search_20250305", "name": "web_search", "max_uses": 5}],
+                messages=[{"role": "user", "content":
+                           f"Search the web and summarise what you find, with source URLs: {query}"}],
+            )
+        except Exception as e:  # report to the agent, never crash the run
+            return f"Web search failed: {type(e).__name__}: {e}"
+        parts = []
+        for block in msg.content:
+            if getattr(block, "type", "") == "text":
+                parts.append(block.text)
+                for c in getattr(block, "citations", None) or []:
+                    url = getattr(c, "url", None)
+                    if url:
+                        parts.append(f"  [{url}]")
+        return "\n".join(parts) or "(no results)"
+
+
+class _FetchArgs(BaseModel):
+    url: str = Field(..., description="http(s) URL of a web page or a PDF datasheet")
+
+
+class _Text(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.out: list[str] = []
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self._skip:
+            self._skip -= 1
+
+    def handle_data(self, data):
+        if not self._skip and data.strip():
+            self.out.append(data.strip())
+
+
+class FetchPage(BaseTool):
+    name: str = "fetch_page"
+    description: str = "Fetch a web page or PDF datasheet and return its text (truncated)."
+    args_schema: type[BaseModel] = _FetchArgs
+    max_chars: int = 20000
+
+    def _run(self, url: str) -> str:
+        if not re.match(r"^https?://", url):
+            return "Refused: only http(s) URLs can be fetched."
+        try:
+            import httpx
+            r = httpx.get(url, follow_redirects=True, timeout=30,
+                          headers={"User-Agent": "engineering-team/0.1"})
+            r.raise_for_status()
+        except Exception as e:
+            return f"Fetch failed: {type(e).__name__}: {e}"
+        ctype = r.headers.get("content-type", "")
+        if "pdf" in ctype or url.lower().endswith(".pdf"):
+            try:
+                import io
+                from pypdf import PdfReader
+                text = "\n".join(p.extract_text() or "" for p in PdfReader(io.BytesIO(r.content)).pages)
+            except ImportError:
+                return "This is a PDF, and no PDF reader (pypdf) is installed."
+            except Exception as e:
+                return f"Could not read the PDF: {e}"
+        elif "html" in ctype:
+            p = _Text()
+            p.feed(r.text)
+            text = "\n".join(p.out)
+        else:
+            text = r.text
+        return text[: self.max_chars]
+
+
+# -- delegation -----------------------------------------------------------------
+
+class _DelegateArgs(BaseModel):
+    specialist: str = Field(..., description="One of: " + ", ".join(s.role for s in SPECIALISTS.values()
+                                                                    if s.role != "QA"))
+    task: str = Field(..., description="What the Specialist should do, with all the context it needs")
+
+
+class DelegateToSpecialist(BaseTool):
+    name: str = "delegate_to_specialist"
+    description: str = (
+        "Hand one task to a Specialist and get its answer back. Involve only the Specialists the "
+        "request needs. QA runs automatically at the end when there are changes."
+    )
+    args_schema: type[BaseModel] = _DelegateArgs
+    _run_specialist: Callable[[str, str], str] = PrivateAttr()
+
+    def __init__(self, run_specialist: Callable[[str, str], str], **kw: Any):
+        super().__init__(**kw)
+        self._run_specialist = run_specialist
+
+    def _run(self, specialist: str, task: str) -> str:
+        key = specialist.strip().lower()
+        if key not in SPECIALISTS or key == "qa":
+            return f"Unknown Specialist {specialist!r}. Choose one of: {self.args_schema.model_fields['specialist'].description}"
+        return self._run_specialist(key, task)
+
+
+def lead_backstory(context: str) -> str:
+    team = "\n".join(f"- {s.role}: {s.goal}" for s in SPECIALISTS.values())
+    return (
+        "You lead an engineering Crew and manage these Specialists:\n" + team + "\n\n"
+        "Answer simple questions yourself. For work in a Specialist's field, use "
+        "delegate_to_specialist, and involve only the Specialists the request needs. You can list, "
+        "read and search the Project's files. To change files, use propose_change: it stages the "
+        "change in a Change Set the user approves or rejects. Follow the Project Instructions.\n\n"
+        + context
+    )
+
+
+def specialist_agent(key: str, tools: list[BaseTool], llm: BaseLLM, context: str) -> Agent:
+    s = SPECIALISTS[key]
+    return Agent(
+        role=s.role, goal=s.goal,
+        backstory=s.backstory + " Read the Project with your tools. To change files use "
+                  "propose_change; nothing changes until the user approves.\n\n" + context,
+        tools=tools, llm=llm, max_iter=15,
+    )
+
+
+def qa_task(changes: list[dict]) -> str:
+    listing = json.dumps([{k: c[k] for k in ("path", "action")} for c in changes])
+    return ("Review the Change Set the Crew has just proposed. Staged files: " + listing +
+            ". Read the current Project files as needed; the proposed diffs are:\n\n" +
+            "\n\n".join(f"{c['path']} ({c['action']}):\n{c.get('diff') or '(binary)'}" for c in changes))

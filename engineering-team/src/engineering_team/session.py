@@ -32,9 +32,10 @@ CONTEXT_FILES = [
 LlmFactory = Callable[[str], BaseLLM]
 
 
-def default_llm_factory(role: str) -> BaseLLM:
-    model = os.environ.get("ENGINEERING_TEAM_LEAD_MODEL", "anthropic/claude-opus-5-6")
-    return LLM(model=model, stream=True)
+from .crew import (  # noqa: E402
+    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, default_llm_factory, lead_backstory,
+    model_for, qa_task, specialist_agent,
+)
 
 
 # -- tools ------------------------------------------------------------------
@@ -169,19 +170,31 @@ def make_session_flow(
         def run_lead(self) -> str:
             """Every message goes to the Lead."""
             context = load_context(ws)  # loaded at the start of every run
-            lead = Agent(
+            registered: list[str] = []
+
+            def register(agent: Agent) -> Agent:
+                _agent_workspaces[str(agent.id)] = ws  # the path guard covers this agent
+                registered.append(str(agent.id))
+                return agent
+
+            def tools_for(key: str) -> list[BaseTool]:
+                tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws)]
+                if key == "research":
+                    tools += [WebSearch(model=model_for("Research")), FetchPage()]
+                return tools
+
+            def run_specialist(key: str, task: str) -> str:
+                agent = register(specialist_agent(key, tools_for(key), llm_factory(SPECIALISTS[key].role), context))
+                return agent.kickoff(task).raw
+
+            lead = register(Agent(
                 role="Lead",
                 goal=f"Help the user with the electronics Project '{project_title}'.",
-                backstory=(
-                    "You lead an engineering Crew. You can list, read and search the Project's "
-                    "files. To change files, use propose_change: it stages the change in a Change "
-                    "Set the user approves or rejects. Follow the Project Instructions.\n\n" + context
-                ),
-                tools=[*read_tools(ws), ProposeChange(ws)],
+                backstory=lead_backstory(context),
+                tools=[*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist)],
                 llm=llm_factory("Lead"),
                 max_iter=15,
-            )
-            _agent_workspaces[str(lead.id)] = ws
+            ))
             try:
                 history = "\n".join(f"{m['role']}: {m['content']}" for m in transcript)
                 prompt = self.state.current_user_message or ""
@@ -190,9 +203,15 @@ def make_session_flow(
                     notes.clear()
                 if history:
                     prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
-                return lead.kickoff(prompt).raw
+                reply = lead.kickoff(prompt).raw
+                changes = ChangeSet(ws).summary()
+                if changes:  # QA always runs last on a run that produced changes
+                    verdict = run_specialist("qa", qa_task(changes))
+                    reply = f"{reply}\n\n{verdict}"
+                return reply
             finally:
-                _agent_workspaces.pop(str(lead.id), None)
+                for aid in registered:
+                    _agent_workspaces.pop(aid, None)
 
     return SessionFlow()
 

@@ -3,7 +3,7 @@ import { HttpAgent } from "@ag-ui/client";
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string }
-  | { kind: "tool"; id: string; name: string; args: string; done: boolean }
+  | { kind: "tool"; id: string; name: string; args: string; done: boolean; agent?: string }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[] };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null };
@@ -15,6 +15,9 @@ export default function Session({ project, onBack }: { project: { id: string; ti
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<string[]>([]); // active agents, innermost last
+  const stepsRef = useRef<string[]>([]);
+  const setActive = (xs: string[]) => { stepsRef.current = xs; setSteps(xs); };
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -75,6 +78,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
       setError(String(e));
     } finally {
       setBusy(false);
+      setActive([]);
     }
   }
 
@@ -105,8 +109,16 @@ export default function Session({ project, onBack }: { project: { id: string; ti
                 ? xs.map((x) => (x.id === event.messageId && x.kind === "assistant" ? { ...x, text: x.text + event.delta } : x))
                 : [...xs, { kind: "assistant", id: event.messageId, text: event.delta }],
             ),
+          onStepStartedEvent: ({ event }) => setActive([...stepsRef.current, event.stepName]),
+          onStepFinishedEvent: ({ event }) => {
+            const xs = [...stepsRef.current];
+            const i = xs.lastIndexOf(event.stepName);
+            if (i >= 0) xs.splice(i, 1);
+            setActive(xs);
+          },
           onToolCallEndEvent: ({ event, toolCallName, toolCallArgs }) =>
-            upsert({ kind: "tool", id: event.toolCallId, name: toolCallName, args: JSON.stringify(toolCallArgs), done: false }),
+            upsert({ kind: "tool", id: event.toolCallId, name: toolCallName, args: JSON.stringify(toolCallArgs), done: false,
+                     agent: stepsRef.current[stepsRef.current.length - 1] }),
           onToolCallResultEvent: ({ event }) =>
             setItems((xs) => xs.map((x) => (x.kind === "tool" && x.id === event.toolCallId ? { ...x, done: true } : x))),
           onRunErrorEvent: ({ event }) => setError(event.message),
@@ -116,6 +128,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
       setError(String(e));
     } finally {
       setBusy(false);
+      setActive([]);
     }
   }
 
@@ -162,7 +175,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
             </div>
           ) : it.kind === "tool" ? (
             <div key={it.id} className="tool">
-              {it.done ? "✓" : "…"} {it.name} {it.args}
+              {it.done ? "✓" : "…"} {it.agent && <b>{it.agent}:</b>} {it.name} {it.args}
             </div>
           ) : (
             <div key={it.id} className={`msg ${it.kind}`}>
@@ -170,7 +183,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
             </div>
           ),
         )}
-        {busy && <div className="tool">Lead is working…</div>}
+        {busy && <div className="tool active-agent">{steps[steps.length - 1] ?? "Lead"} is working…</div>}
         {error && <p className="error">{error}</p>}
       </div>
       <form

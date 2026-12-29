@@ -28,12 +28,17 @@ def projects_root(tmp_path):
 
 @pytest.fixture
 def make_client(projects_root):
-    def _make(llm=None, memory_llm=None):
-        """`llm` plays every Specialist; `memory_llm` the Memory summariser (default: no change)."""
+    def _make(llm=None, memory_llm=None, llms=None):
+        """`llm` plays every agent not in `llms` (role -> LLM, e.g. {"Lead": ..., "QA": ...});
+        `memory_llm` the Memory summariser (default: no change)."""
         from stub_llm import StubLLM
         app_dir = projects_root / "engineering-team"
         app_dir.mkdir(exist_ok=True)
         memory_llm = memory_llm or StubLLM(default_response="NO_CHANGE")
-        factory = (lambda role: memory_llm if role == "Memory" else llm) if llm is not None else None
+        llms = llms or {}
+        factory = None
+        if llm is not None or llms:
+            fallback = llm or StubLLM()
+            factory = lambda role: memory_llm if role == "Memory" else llms.get(role, fallback)
         return TestClient(create_app(Settings(projects_root=projects_root, app_dir=app_dir), llm_factory=factory))
     return _make

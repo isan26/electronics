@@ -59,7 +59,7 @@ class SessionRecord:
     def create(cls, project_root: Path, project_id: str, session_id: str) -> "SessionRecord":
         rec = cls(project_root, {
             "id": session_id, "project_id": project_id,
-            "created": dt.datetime.now().isoformat(timespec="seconds"),
+            "created": dt.datetime.now().isoformat(timespec="microseconds"),
             "history_file": None, "title": None,
             "messages": [], "notes": [], "interrupt_id": None,
         })
