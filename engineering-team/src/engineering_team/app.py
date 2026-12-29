@@ -28,6 +28,7 @@ from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import STOPPED_NOTE, LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
 from .store import SessionRecord
+from .questions import ReplyQuestions
 from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
 
@@ -113,8 +114,9 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     reply = value
     yield from track.close("error")  # none should be left open by now
     reply = reply if isinstance(reply, str) else str(reply)
+    questions = s.questions.items()
     s.record.append("user", text)  # History is written without approval
-    s.record.append("assistant", reply, crew=track.saved())
+    s.record.append("assistant", reply, crew=track.saved(), questions=questions)
     try:
         if s.project_id is not None:
             propose_memory(s.ws, llm_factory, text, reply)
@@ -122,6 +124,11 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         pass  # a failed summary never loses the turn
     cs = ChangeSet(s.ws)
     changes = cs.summary()
+    if questions:  # the Question card follows the reply text
+        if not tr.streamed_text:
+            yield from tr.message(reply)
+            tr.streamed_text = reply
+        yield E.CustomEvent(name="questions", value={"questions": questions})
     if not changes:
         yield from tr.finish(reply)
         return
@@ -191,10 +198,10 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     def _build(rec: SessionRecord) -> Session:
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
-        cancel = threading.Event()
+        cancel, questions = threading.Event(), ReplyQuestions()
         flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages,
-                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel)
-        return Session(rec, flow, ws, cancel)
+                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel, questions=questions)
+        return Session(rec, flow, ws, cancel, questions)
 
     def _session(session_id: str) -> Session:
         """An open Session, or one restored from disk (e.g. after a restart)."""
@@ -248,10 +255,10 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         """A Session with no Project yet: its first Change Set is the scaffold."""
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
         rec = DraftRecord(uuid.uuid4().hex)
-        cancel = threading.Event()
+        cancel, questions = threading.Event(), ReplyQuestions()
         flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
-                                 cancel=cancel)
-        s = sessions[rec.id] = Session(rec, flow, ws, cancel)
+                                 cancel=cancel, questions=questions)
+        s = sessions[rec.id] = Session(rec, flow, ws, cancel, questions)
         return _view(s)
 
     def _adopt(s: Session) -> dict | None:
@@ -264,7 +271,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec = SessionRecord.create(root, ws.folder, s.id)
         rec.data["notes"] = list(s.record.notes)
         for m in s.record.messages:
-            rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")))
+            rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")),
+                       questions=m.get("questions"))
         sessions[s.id] = _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
 

@@ -81,3 +81,12 @@
   .crew-panel.folded > :not(h2) { display: none; }
   .crew-panel:not(.folded) h2 { margin-bottom: .5rem; }
 }
+
+/* Question card: what the Crew needs from the user before it goes on. */
+.questions { margin: .5rem 0; border-left: 3px solid var(--pico-primary); }
+.questions.answered { border-left-color: var(--pico-muted-border-color); opacity: .8; }
+.questions ol { margin-bottom: 0; }
+.questions .asked-by { color: var(--pico-muted-color); }
+.questions .default { font-size: .9em; color: var(--pico-muted-color); }
+.questions footer { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
+.questions footer button { width: auto; margin: 0; }

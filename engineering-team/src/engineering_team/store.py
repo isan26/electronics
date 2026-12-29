@@ -89,12 +89,14 @@ class SessionRecord:
         tmp.replace(self.path)
 
     # history
-    def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False) -> None:
+    def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False,
+               questions: list[dict] | None = None) -> None:
         """Record one message in the Session state and its History file.
 
         A Lead reply may carry ``crew``: its Assignments ({lead_calls, assignments}) for the
         Crew panel. Messages saved before Assignments were kept simply have no ``crew``.
-        A reply the user stopped is saved with ``stopped: True``.
+        A reply the user stopped is saved with ``stopped: True``. A reply that raised Questions
+        carries ``questions``: [{number, text, asked_by, default}] (default may be None).
         """
         if self.data["history_file"] is None:
             day = dt.date.today().isoformat()
@@ -109,11 +111,18 @@ class SessionRecord:
             msg["crew"] = crew
         if stopped:
             msg["stopped"] = True
+        if questions:
+            msg["questions"] = questions
         self.messages.append(msg)
         self.save()
         label = "User" if role == "user" else "Crew"
         with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:
             f.write(f"## {label}\n\n{content.strip()}\n\n")
+            if questions:
+                f.write("Questions:\n\n" + "".join(
+                    f"{q['number']}. {q['text']} (asked by {q['asked_by']}"
+                    + (f"; suggested default: {q['default']}" if q.get("default") else "") + ")\n"
+                    for q in questions) + "\n")
 
     def summary(self) -> dict:
         return {

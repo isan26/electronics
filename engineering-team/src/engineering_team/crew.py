@@ -22,6 +22,8 @@ from crewai import LLM, Agent, BaseLLM
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from .questions import ASK_RULE
+
 OPUS = "anthropic/claude-opus-5-6"
 SONNET = "anthropic/claude-sonnet-5-6"
 
@@ -198,15 +200,21 @@ class DelegateToSpecialist(BaseTool):
     args_schema: type[BaseModel] = _DelegateArgs
     _run_specialist: Callable[[str, str], str] = PrivateAttr()
     _cancel: Any = PrivateAttr(default=None)
+    _questions: Any = PrivateAttr(default=None)
 
-    def __init__(self, run_specialist: Callable[[str, str], str], cancel: Any = None, **kw: Any):
+    def __init__(self, run_specialist: Callable[[str, str], str], cancel: Any = None, questions: Any = None,
+                 **kw: Any):
         super().__init__(**kw)
         self._run_specialist = run_specialist
         self._cancel = cancel  # the Session's Stop flag (a threading.Event)
+        self._questions = questions  # this reply's ReplyQuestions
 
     def _run(self, specialist: str, task: str) -> str:
         if self._cancel is not None and self._cancel.is_set():
             return "Stopped by the user: no Specialist was started."
+        if self._questions:
+            return ("A Question for the user is open in this reply, so no Specialist was started. Do not "
+                    "guess the answer: finish your reply now and wait for the user.")
         key = specialist.strip().lower()
         if key not in SPECIALISTS or key == "qa":
             return f"Unknown Specialist {specialist!r}. Choose one of: {self.args_schema.model_fields['specialist'].description}"
@@ -221,6 +229,13 @@ def lead_backstory(context: str) -> str:
         "delegate_to_specialist, and involve only the Specialists the request needs. You can list, "
         "read and search the Project's files. To change files, use propose_change: it stages the "
         "change in a Change Set the user approves or rejects. Follow the Project Instructions.\n\n"
+        "Questions: " + ASK_RULE + " Before asking, look for the answer in the Project files, Memory, "
+        "the Project Instructions and the conversation so far; send facts that can be looked up (such as a "
+        "part's dimensions) to Research instead of asking. When a Specialist says it is waiting on a "
+        "Question, it has already been passed to the user: do not guess the answer, do not delegate work "
+        "that depends on it, and end your reply. Questions are shown to the user in a Question card, so do "
+        "not repeat them in your reply; say briefly what you are waiting for, and list the Assumptions "
+        "you and the Specialists made.\n\n"
         + context
     )
 
@@ -230,7 +245,8 @@ def specialist_agent(key: str, tools: list[BaseTool], llm: BaseLLM, context: str
     return Agent(
         role=s.role, goal=s.goal,
         backstory=s.backstory + " Read the Project with your tools. To change files use "
-                  "propose_change; nothing changes until the user approves.\n\n" + context,
+                  "propose_change; nothing changes until the user approves."
+                  + ("" if key == "qa" else " " + ASK_RULE) + "\n\n" + context,
         tools=tools, llm=llm, max_iter=15,
     )
 

@@ -7,14 +7,17 @@ import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type Save
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState; stopped?: boolean }
+  | { kind: "questions"; id: string; questions: Question[] }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null; qa_report?: string | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
   check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
+// A Question the Lead or a Specialist raised instead of guessing; default is null when there is none.
+type Question = { number: number; text: string; asked_by: string; default: string | null };
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
-type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew; stopped?: boolean }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
+type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -46,8 +49,11 @@ export default function Session({ project: initial, onBack }: { project: Project
   function show(v: View) {
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     setReadOnly(v.read_only);
-    const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
-      crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped }));
+    const xs: Item[] = v.messages.flatMap((m, n): Item[] => [
+      { kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
+        crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped },
+      ...(m.questions?.length ? [{ kind: "questions" as const, id: `h${n}-q`, questions: m.questions }] : []),
+    ]);
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     setItems(xs);
@@ -127,12 +133,17 @@ export default function Session({ project: initial, onBack }: { project: Project
     }
   }
 
-  async function send() {
+  // "Use suggested defaults": a normal user message saying each Question takes its default.
+  const acceptDefaults = (qs: Question[]) =>
+    send(["Use the suggested defaults for the open Questions:",
+      ...qs.map((q) => `${q.number}. ${q.text} — ${q.default}`)].join("\n"));
+
+  async function send(typed?: string) {
     const agent = agentRef.current;
-    const text = input.trim();
+    const text = (typed ?? input).trim();
     if (!agent || !text || busy || open || readOnly) return;
     const id = crypto.randomUUID();
-    setInput("");
+    if (typed === undefined) setInput("");
     setError(null);
     setBusy(true);
     setCrew({ ...emptyCrew, lead: "working" });
@@ -161,6 +172,10 @@ export default function Session({ project: initial, onBack }: { project: Project
           },
           onCustomEvent: ({ event }) => {
             setCrew((c) => crewReducer(c, event));
+            if (event.name === "questions") {
+              const qs = (event.value as { questions: Question[] }).questions;
+              upsert({ kind: "questions", id: `${replyId.current ?? crypto.randomUUID()}-q`, questions: qs });
+            }
             if (event.name === "reply_stopped") {
               const note = `[${(event.value as { message: string }).message}]`;
               const rid = replyId.current ?? `stopped-${crypto.randomUUID()}`;
@@ -210,8 +225,12 @@ export default function Session({ project: initial, onBack }: { project: Project
       <div className="session-body">
       <div className="conversation">
       <div className="chat">
-        {items.map((it) =>
-          it.kind === "changes" ? (
+        {items.map((it, n) =>
+          it.kind === "questions" ? (
+            <QuestionCard key={it.id} questions={it.questions}
+              answered={items.slice(n + 1).some((x) => x.kind === "user")}
+              disabled={busy || !!open || readOnly} onDefaults={() => acceptDefaults(it.questions)} />
+          ) : it.kind === "changes" ? (
             <article key={it.id} className="changeset">
               <header><strong>Change Set — {it.state === "open" ? it.message : it.state}</strong></header>
               {it.verification && it.verification.checks.length > 0 && (
@@ -289,6 +308,30 @@ export default function Session({ project: initial, onBack }: { project: Project
         onLatest={() => setPicked(null)} />
       </div>
     </main>
+  );
+}
+
+// The Questions of one reply, numbered, with who asked and the suggested default.
+// Answered once the user has sent a message after it (by typing, or with the button).
+function QuestionCard({ questions, answered, disabled, onDefaults }:
+  { questions: Question[]; answered: boolean; disabled: boolean; onDefaults: () => void }) {
+  const allDefaults = questions.every((q) => q.default);
+  return (
+    <article className={`questions${answered ? " answered" : ""}`}>
+      <header><strong>{questions.length === 1 ? "Question" : "Questions"}{answered ? " — answered" : " — waiting for your answer"}</strong></header>
+      <ol>{questions.map((q) => (
+        <li key={q.number} value={q.number}>
+          {q.text} <small className="asked-by">asked by {q.asked_by}</small>
+          <div className="default">{q.default ? <>Suggested default: <strong>{q.default}</strong></> : <em>No suggested default</em>}</div>
+        </li>))}</ol>
+      {!answered && (
+        <footer>
+          <small>Answer in the chat box, by number.</small>
+          <button disabled={disabled || !allDefaults} onClick={onDefaults}
+            title={allDefaults ? undefined : "Every Question needs a default for this"}>Use suggested defaults</button>
+        </footer>
+      )}
+    </article>
   );
 }
 

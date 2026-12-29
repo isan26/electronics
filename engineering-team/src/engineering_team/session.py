@@ -23,6 +23,7 @@ from pydantic import BaseModel, Field, PrivateAttr
 
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
+from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions
 from .workspace import PathRefused, ProjectWorkspace
 
 CONTEXT_FILES = [
@@ -133,6 +134,7 @@ class ProposeChange(_WorkspaceTool):
 
 _agent_workspaces: dict[str, ProjectWorkspace] = {}
 _agent_cancels: dict[str, threading.Event] = {}  # agent id -> its Session's Stop flag
+_agent_questions: dict[str, RaiseQuestion] = {}  # Specialist agent id -> its raise_question tool
 _hook_lock = threading.Lock()
 _hook_installed = False
 
@@ -149,6 +151,9 @@ def _path_guard(ctx: ToolCallHookContext) -> bool | None:
         return None  # not one of ours
     if _stopped(ctx.agent):
         return False  # the user pressed Stop: no new tool call starts
+    asked = _agent_questions.get(agent_id)
+    if asked is not None and asked.raised and ctx.tool_name != RAISE_QUESTION:
+        return False  # a Specialist that raised a Question ends its Assignment
     path = (ctx.tool_input or {}).get("path", ".")
     if not isinstance(path, str) or not ws.allowed(path):
         return False
@@ -180,16 +185,28 @@ def load_context(ws: ProjectWorkspace) -> str:
     return "\n\n".join(parts) or "(This Project has no context files yet.)"
 
 
+def history_line(m: dict) -> str:
+    """One earlier message for the Lead's prompt; a reply's Questions are listed after it."""
+    line = f"{m['role']}: {m['content']}"
+    for q in m.get("questions") or []:
+        line += (f"\n  [Question {q['number']} (asked by {q['asked_by']}): {q['text']}"
+                 + (f" Suggested default: {q['default']}" if q.get("default") else "") + "]")
+    return line
+
+
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
     transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
     kicad: Any = None, verifier: Any = None, cancel: threading.Event | None = None,
+    questions: ReplyQuestions | None = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
     so a Flow rebuilt after a restart continues the conversation.
-    `cancel` is the Session's Stop flag: once set, no new tool, model or Specialist call starts."""
+    `cancel` is the Session's Stop flag: once set, no new tool, model or Specialist call starts.
+    `questions` collects the Questions raised during the current reply (cleared as each starts)."""
     cancel = cancel if cancel is not None else threading.Event()
+    questions = questions if questions is not None else ReplyQuestions()
     notes = notes if notes is not None else []
     transcript = transcript if transcript is not None else []
     install_path_guard()
@@ -206,11 +223,15 @@ def make_session_flow(
                 context = NEW_PROJECT_CONTEXT
             else:
                 context = load_context(ws)  # loaded at the start of every run
+            questions.clear()
             registered: list[str] = []
 
             def register(agent: Agent) -> Agent:
                 _agent_workspaces[str(agent.id)] = ws  # the path guard covers this agent
                 _agent_cancels[str(agent.id)] = cancel  # and so does Stop
+                ask = next((t for t in agent.tools or [] if isinstance(t, RaiseQuestion)), None)
+                if ask is not None and agent.role != "Lead":
+                    _agent_questions[str(agent.id)] = ask  # its Question ends its Assignment
                 registered.append(str(agent.id))
                 return agent
 
@@ -218,7 +239,19 @@ def make_session_flow(
                 tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws)]
                 if key == "research":
                     tools += [WebSearch(model=model_for("Research")), FetchPage()]
+                if key != "qa":  # QA reviews the Change Set; it has no one to ask
+                    tools.append(RaiseQuestion(questions, SPECIALISTS[key].role))
                 return tools
+
+            def waiting(key: str, answer: str) -> str:
+                """Tell the Lead when the Specialist ended its Assignment on a Question."""
+                role = SPECIALISTS[key].role
+                asked = [q["number"] for q in questions.items() if q["asked_by"] == role]
+                if not asked:
+                    return answer
+                return (f"{answer}\n\n[{role} is waiting on Question(s) "
+                        f"{', '.join(map(str, asked))} for the user. They have been passed to the user: do not "
+                        "guess the answer or delegate work that depends on it; end your reply.]")
 
             def run_specialist(key: str, task: str) -> str:
                 if cancel.is_set():
@@ -236,11 +269,13 @@ def make_session_flow(
                         with adapter.tools(out_dir) as cad_tools:
                             task = note(out_dir) + "\n\n" + task
                             agent = register(specialist_agent(key, tools_for(key) + list(cad_tools), llm, context))
-                            return agent.kickoff(task).raw
+                            return waiting(key, agent.kickoff(task).raw)
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
-                return agent.kickoff(task).raw
+                return waiting(key, agent.kickoff(task).raw)
 
-            lead_tools = [*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist, cancel=cancel)]
+            lead_tools = [*read_tools(ws), ProposeChange(ws),
+                          DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),
+                          RaiseQuestion(questions, "Lead")]
             if new_project:
                 from .scaffold import ProposeNewProject
                 lead_tools.insert(0, ProposeNewProject(ws))
@@ -254,7 +289,7 @@ def make_session_flow(
                 max_iter=15,
             ))
             try:
-                history = "\n".join(f"{m['role']}: {m['content']}" for m in transcript)
+                history = "\n".join(history_line(m) for m in transcript)
                 prompt = self.state.current_user_message or ""
                 if not new_project and ws.read_optional("AGENTS.md") is None:
                     prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
@@ -281,6 +316,7 @@ def make_session_flow(
                 for aid in registered:
                     _agent_workspaces.pop(aid, None)
                     _agent_cancels.pop(aid, None)
+                    _agent_questions.pop(aid, None)
 
     return SessionFlow()
 
@@ -339,7 +375,8 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
 
 
 class Session:
-    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, cancel: threading.Event | None = None):
+    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, cancel: threading.Event | None = None,
+                 questions: ReplyQuestions | None = None):
         self.record = record  # SessionRecord: persisted messages, notes, approval
         self.id = record.id
         self.project_id = record.project_id
@@ -348,6 +385,7 @@ class Session:
         self.notes: list[str] = record.notes
         self.lock = threading.Lock()  # held by the running reply until its Flow has ended
         self.cancel = cancel if cancel is not None else threading.Event()  # Stop; shared with the Flow
+        self.questions = questions if questions is not None else ReplyQuestions()  # shared with the Flow
         self.running = False  # a reply is streaming (Stop applies)
         self.draining = False  # a stopped reply's last in-flight call is still finishing
 
