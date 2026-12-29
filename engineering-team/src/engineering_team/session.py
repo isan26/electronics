@@ -15,7 +15,8 @@ from typing import Any
 
 from crewai import LLM, Agent, BaseLLM
 from crewai.flow import ConversationConfig, ConversationState, Flow, listen
-from crewai.hooks import register_before_tool_call_hook
+from crewai.hooks import register_before_llm_call_hook, register_before_tool_call_hook
+from crewai.hooks.llm_hooks import LLMCallHookContext
 from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
@@ -43,6 +44,8 @@ NO_AGENTS_NOTE = (
 )
 
 LlmFactory = Callable[[str], BaseLLM]
+
+STOPPED_NOTE = "Stopped by the user before the reply finished."
 
 
 from .crew import (  # noqa: E402
@@ -126,11 +129,17 @@ class ProposeChange(_WorkspaceTool):
         return self._guard(lambda: ChangeSet(self._ws).propose(path, content, delete))
 
 
-# -- path guard hook ----------------------------------------------------------
+# -- path guard and stop hooks -------------------------------------------------
 
 _agent_workspaces: dict[str, ProjectWorkspace] = {}
+_agent_cancels: dict[str, threading.Event] = {}  # agent id -> its Session's Stop flag
 _hook_lock = threading.Lock()
 _hook_installed = False
+
+
+def _stopped(agent: Any) -> bool:
+    cancel = _agent_cancels.get(str(getattr(agent, "id", "")))
+    return cancel is not None and cancel.is_set()
 
 
 def _path_guard(ctx: ToolCallHookContext) -> bool | None:
@@ -138,10 +147,17 @@ def _path_guard(ctx: ToolCallHookContext) -> bool | None:
     ws = _agent_workspaces.get(agent_id)
     if ws is None:
         return None  # not one of ours
+    if _stopped(ctx.agent):
+        return False  # the user pressed Stop: no new tool call starts
     path = (ctx.tool_input or {}).get("path", ".")
     if not isinstance(path, str) or not ws.allowed(path):
         return False
     return None
+
+
+def _stop_guard(ctx: LLMCallHookContext) -> bool | None:
+    """After Stop, no new model call starts (blocking raises out of the agent's kickoff)."""
+    return False if _stopped(ctx.agent) else None
 
 
 def install_path_guard() -> None:
@@ -149,6 +165,7 @@ def install_path_guard() -> None:
     with _hook_lock:
         if not _hook_installed:
             register_before_tool_call_hook(_path_guard)
+            register_before_llm_call_hook(_stop_guard)
             _hook_installed = True
 
 
@@ -166,11 +183,13 @@ def load_context(ws: ProjectWorkspace) -> str:
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
     transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
-    kicad: Any = None, verifier: Any = None,
+    kicad: Any = None, verifier: Any = None, cancel: threading.Event | None = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
-    so a Flow rebuilt after a restart continues the conversation."""
+    so a Flow rebuilt after a restart continues the conversation.
+    `cancel` is the Session's Stop flag: once set, no new tool, model or Specialist call starts."""
+    cancel = cancel if cancel is not None else threading.Event()
     notes = notes if notes is not None else []
     transcript = transcript if transcript is not None else []
     install_path_guard()
@@ -191,6 +210,7 @@ def make_session_flow(
 
             def register(agent: Agent) -> Agent:
                 _agent_workspaces[str(agent.id)] = ws  # the path guard covers this agent
+                _agent_cancels[str(agent.id)] = cancel  # and so does Stop
                 registered.append(str(agent.id))
                 return agent
 
@@ -201,6 +221,8 @@ def make_session_flow(
                 return tools
 
             def run_specialist(key: str, task: str) -> str:
+                if cancel.is_set():
+                    return STOPPED_NOTE
                 llm = llm_factory(SPECIALISTS[key].role)
                 adapter, tool_name, note = {"mechanical": (cad, "FreeCAD", cad_note),
                                             "pcb": (kicad, "KiCad", kicad_note)}.get(key, (None, None, None))
@@ -218,7 +240,7 @@ def make_session_flow(
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
                 return agent.kickoff(task).raw
 
-            lead_tools = [*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist)]
+            lead_tools = [*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist, cancel=cancel)]
             if new_project:
                 from .scaffold import ProposeNewProject
                 lead_tools.insert(0, ProposeNewProject(ws))
@@ -241,9 +263,11 @@ def make_session_flow(
                     notes.clear()
                 if history:
                     prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
+                if cancel.is_set():
+                    return STOPPED_NOTE
                 reply = lead.kickoff(prompt).raw
                 changes = ChangeSet(ws).summary()
-                if changes:  # QA always runs last on a run that produced changes
+                if changes and not cancel.is_set():  # QA always runs last on a run that produced changes
                     gate = None
                     if verifier is not None and not new_project:  # deterministic checks first
                         from .verify import describe, run_verification
@@ -256,6 +280,7 @@ def make_session_flow(
             finally:
                 for aid in registered:
                     _agent_workspaces.pop(aid, None)
+                    _agent_cancels.pop(aid, None)
 
     return SessionFlow()
 
@@ -314,14 +339,17 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
 
 
 class Session:
-    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace):
+    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, cancel: threading.Event | None = None):
         self.record = record  # SessionRecord: persisted messages, notes, approval
         self.id = record.id
         self.project_id = record.project_id
         self.flow = flow
         self.ws = ws
         self.notes: list[str] = record.notes
-        self.lock = threading.Lock()
+        self.lock = threading.Lock()  # held by the running reply until its Flow has ended
+        self.cancel = cancel if cancel is not None else threading.Event()  # Stop; shared with the Flow
+        self.running = False  # a reply is streaming (Stop applies)
+        self.draining = False  # a stopped reply's last in-flight call is still finishing
 
     @property
     def interrupt_id(self) -> str | None:

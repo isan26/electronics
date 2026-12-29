@@ -4,6 +4,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import asyncio
+import queue
+import threading
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -24,10 +26,13 @@ from .kicad import KiCadAdapter, KiCadCli
 from .verify import Firmware, Verifier, load_verification
 from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
-from .session import LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
+from .session import STOPPED_NOTE, LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
 from .store import SessionRecord
 from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
+
+
+DRAIN_WAIT = 120.0  # seconds a new message waits for a stopped reply's in-flight call
 
 
 def _sse(events: Iterator[Any], accept: str | None) -> StreamingResponse:
@@ -42,23 +47,71 @@ def _sse(events: Iterator[Any], accept: str | None) -> StreamingResponse:
     return StreamingResponse(body(), media_type=encoder.get_content_type())
 
 
-def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFactory) -> Iterator[Any]:
-    tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
-    track = AssignmentTracker(tr)
-    yield from tr.start()
+class _Run:
+    """One reply's lifetime: the thread running its Flow, and whether the user stopped it."""
+
+    def __init__(self) -> None:
+        self.pump: threading.Thread | None = None
+        self.stopped = False
+
+
+def _pump(stream: Any, q: queue.Queue) -> None:
+    """Drive the Flow's frame stream on its own thread, so Stop can end the AG-UI stream
+    while a call that is already running (e.g. FreeCAD) finishes in the background."""
     try:
-        stream = s.flow.stream_turn(text, session_id=thread_id)
         for frame in stream:
-            yield from track.frame(frame)
-        reply = stream.result
-        yield from track.close("error")  # none should be left open by now
+            q.put(("frame", frame))
+        q.put(("done", stream.result))
+    except BaseException as exc:  # noqa: BLE001 - handed to the reply
+        q.put(("error", exc))
+
+
+def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFactory,
+          run: _Run | None = None) -> Iterator[Any]:
+    run = run or _Run()
+    tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
+    track = AssignmentTracker(tr, stopped=s.cancel.is_set)
+    yield from tr.start()
+    kind: str | None = None
+    value: Any = None
+    try:
+        q: queue.Queue = queue.Queue()
+        run.pump = threading.Thread(target=_pump, args=(s.flow.stream_turn(text, session_id=thread_id), q),
+                                    daemon=True)
+        run.pump.start()
+        while not s.cancel.is_set():
+            try:
+                kind, value = q.get(timeout=0.05)
+            except queue.Empty:
+                continue
+            if kind != "frame":
+                break
+            yield from track.frame(value)
     except Exception as exc:
+        kind, value = "error", exc
+    run.stopped = s.cancel.is_set()
+    s.running = False  # from here on, Stop is a no-op
+    if run.stopped:  # the Flow may still be finishing an in-flight call; see _end_reply
+        yield from track.close("stopped")
+        if not s.interrupt_id:  # discard this reply's staging now (and again once the Flow has ended)
+            ChangeSet(s.ws).clear()
+        partial = tr.streamed_text.strip()
+        s.record.append("user", text)
+        s.record.append("assistant", (partial + "\n\n" if partial else "") + f"[{STOPPED_NOTE}]",
+                        crew=track.saved(), stopped=True)
+        yield E.CustomEvent(name="reply_stopped", value={"message": STOPPED_NOTE})
+        yield from tr.stopped()
+        return
+    if kind == "error":
+        exc = value
         yield from track.close("error")
         ChangeSet(s.ws).clear()
         s.record.save()
         s.record.append("user", text)
         yield from tr.error(f"{type(exc).__name__}: {exc}")
         return
+    reply = value
+    yield from track.close("error")  # none should be left open by now
     reply = reply if isinstance(reply, str) else str(reply)
     s.record.append("user", text)  # History is written without approval
     s.record.append("assistant", reply, crew=track.saved())
@@ -81,6 +134,22 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         metadata={"changes": changes, "verification": load_verification(cs.dir),
                   "qa_report": load_qa_report(cs.dir), "choices": ["approved", "rejected"]},
     )
+
+
+def _end_reply(s: Session, run: _Run) -> None:
+    """Release the Session once the reply's Flow has ended. A stopped reply's staging is
+    discarded: a reply only starts with no open Change Set, so all of it is this reply's."""
+    s.running = False
+    if run.pump is not None and run.pump.is_alive():  # stopped, or the client went away, mid-call
+        s.cancel.set()  # nothing new starts; the in-flight call finishes
+        run.stopped = True
+        s.draining = True
+        run.pump.join()
+    if run.stopped and not s.interrupt_id:
+        ChangeSet(s.ws).clear()
+    s.record.save()
+    s.draining = False
+    s.lock.release()
 
 
 def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
@@ -122,8 +191,10 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     def _build(rec: SessionRecord) -> Session:
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
-        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages, cad=cad, kicad=kicad, verifier=verifier)
-        return Session(rec, flow, ws)
+        cancel = threading.Event()
+        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages,
+                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel)
+        return Session(rec, flow, ws, cancel)
 
     def _session(session_id: str) -> Session:
         """An open Session, or one restored from disk (e.g. after a restart)."""
@@ -177,8 +248,10 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         """A Session with no Project yet: its first Change Set is the scaffold."""
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
         rec = DraftRecord(uuid.uuid4().hex)
-        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad)
-        s = sessions[rec.id] = Session(rec, flow, ws)
+        cancel = threading.Event()
+        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
+                                 cancel=cancel)
+        s = sessions[rec.id] = Session(rec, flow, ws, cancel)
         return _view(s)
 
     def _adopt(s: Session) -> dict | None:
@@ -191,7 +264,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec = SessionRecord.create(root, ws.folder, s.id)
         rec.data["notes"] = list(s.record.notes)
         for m in s.record.messages:
-            rec.append(m["role"], m["content"], crew=m.get("crew"))
+            rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")))
         sessions[s.id] = _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
 
@@ -266,20 +339,37 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         if not isinstance(text, str) or not text:
             raise HTTPException(422, "No user message.")
         if not s.lock.acquire(blocking=False):
-            raise HTTPException(409, "A message is already running in this Session.")
+            # A stopped reply may still be finishing its in-flight call: wait for it, briefly.
+            if not (s.draining and await asyncio.to_thread(s.lock.acquire, True, DRAIN_WAIT)):
+                raise HTTPException(409, "A message is already running in this Session.")
+        s.cancel.clear()
+        s.running = True
         if s.interrupt_id:  # moving on without deciding rejects the open Change Set
             s.interrupt_id = None
             ChangeSet(s.ws).clear()
             s.notes.append("Note: the user did not approve your previous Change Set; it was discarded.")
 
         def turn():
+            reply = _Run()
             try:
-                yield from _turn(s, text, run.thread_id, run.run_id, llm_factory)
+                yield from _turn(s, text, run.thread_id, run.run_id, llm_factory, reply)
             finally:
-                s.record.save()
-                s.lock.release()
+                if reply.pump is not None and reply.pump.is_alive():
+                    threading.Thread(target=_end_reply, args=(s, reply), daemon=True).start()
+                else:
+                    _end_reply(s, reply)
 
         return _sse(turn(), request.headers.get("accept"))
+
+    @app.post("/api/sessions/{session_id}/stop")
+    def stop(session_id: str):
+        """Stop the running reply: no new tool, model or Specialist call starts. A no-op when
+        nothing is running (an open Change Set from an earlier reply is left alone)."""
+        s = _session(session_id)
+        if not s.running:
+            return {"stopping": False}
+        s.cancel.set()
+        return {"stopping": True}
 
     dist = settings.app_dir / "frontend" / "dist"
     if (dist / "index.html").is_file():

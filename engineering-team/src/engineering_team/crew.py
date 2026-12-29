@@ -197,12 +197,16 @@ class DelegateToSpecialist(BaseTool):
     )
     args_schema: type[BaseModel] = _DelegateArgs
     _run_specialist: Callable[[str, str], str] = PrivateAttr()
+    _cancel: Any = PrivateAttr(default=None)
 
-    def __init__(self, run_specialist: Callable[[str, str], str], **kw: Any):
+    def __init__(self, run_specialist: Callable[[str, str], str], cancel: Any = None, **kw: Any):
         super().__init__(**kw)
         self._run_specialist = run_specialist
+        self._cancel = cancel  # the Session's Stop flag (a threading.Event)
 
     def _run(self, specialist: str, task: str) -> str:
+        if self._cancel is not None and self._cancel.is_set():
+            return "Stopped by the user: no Specialist was started."
         key = specialist.strip().lower()
         if key not in SPECIALISTS or key == "qa":
             return f"Unknown Specialist {specialist!r}. Choose one of: {self.args_schema.model_fields['specialist'].description}"

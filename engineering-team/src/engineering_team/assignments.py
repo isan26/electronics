@@ -7,7 +7,7 @@ CUSTOM events built from the same CrewAI stream frames:
 * ``assignment_started``  {id, role, task}
 * ``assignment_tool_call``  {assignment_id, role, tool_call_id, name, args}
 * ``assignment_tool_result`` {assignment_id, role, tool_call_id, result}
-* ``assignment_finished`` {id, role, status, answer}
+* ``assignment_finished`` {id, role, status, answer}; status is done, error or stopped
 
 Every Specialist runs as a standalone agent inside the Lead's
 ``delegate_to_specialist`` call, so its ``lite_agent_execution_*`` frames
@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections import defaultdict, deque
+from collections.abc import Callable
 from typing import Any
 
 from ag_ui.core import events as E
@@ -46,8 +47,9 @@ def _args(value: Any) -> dict:
 class AssignmentTracker:
     """Translate one reply's frames, adding Assignment events."""
 
-    def __init__(self, tr: AguiTranslator) -> None:
+    def __init__(self, tr: AguiTranslator, stopped: Callable[[], bool] = lambda: False) -> None:
         self.tr = tr
+        self.stopped = stopped  # after Stop, Assignments that end finish as "stopped"
         self.open: dict[str, str] = {}  # Specialist role -> open Assignment id
         self._tasks: dict[str, deque[str]] = defaultdict(deque)  # role -> tasks the Lead handed over
         self._roles: dict[str, str] = {}  # tool_call_id -> role
@@ -99,7 +101,8 @@ class AssignmentTracker:
         if ftype in AGENT_ERROR:
             role = data.get("agent_role") or (data.get("agent_info") or {}).get("role")
             if role in self.open:
-                out.append(self._finished(role, "error", str(data.get("error") or "")))
+                status = "stopped" if self.stopped() else "error"
+                out.append(self._finished(role, status, str(data.get("error") or "")))
             return out
 
         if ftype in AGENT_START or ftype in AGENT_END:
@@ -113,7 +116,8 @@ class AssignmentTracker:
                 self.open[role] = aid
                 out.append(E.CustomEvent(name="assignment_started", value={"id": aid, "role": role, "task": task}))
             elif role in self.open:
-                out.append(self._finished(role, "done", str(data.get("output") or "")))
+                out.append(self._finished(role, "stopped" if self.stopped() else "done",
+                                          str(data.get("output") or "")))
             return out
 
         if ftype == "tool_usage_started":

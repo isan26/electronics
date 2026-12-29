@@ -30,7 +30,7 @@ from collections.abc import Iterator
 from datetime import datetime, timezone
 from typing import Any
 
-from ag_ui.core import Interrupt, RunFinishedInterruptOutcome
+from ag_ui.core import Interrupt, RunFinishedCancelledOutcome, RunFinishedInterruptOutcome
 from ag_ui.core import events as E
 
 # Frame types that carry answer text. `llm_stream_chunk` is crewai's own event;
@@ -114,6 +114,13 @@ class AguiTranslator:
                 run_id=self.run_id,
                 outcome=RunFinishedInterruptOutcome(type="interrupt", interrupts=[intr]),
             )
+        ]
+
+    def stopped(self) -> list[E.BaseEvent]:
+        """Close a run the user stopped: RUN_FINISHED with the AG-UI ``cancelled`` outcome."""
+        return self._close_text() + [
+            E.RunFinishedEvent(thread_id=self.thread_id, run_id=self.run_id,
+                               outcome=RunFinishedCancelledOutcome(type="cancelled"))
         ]
 
     def error(self, message: str) -> list[E.BaseEvent]:

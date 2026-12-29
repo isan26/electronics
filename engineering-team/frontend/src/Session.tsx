@@ -6,7 +6,7 @@ import ThemeMenu from "./ThemeMenu";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
-  | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState }
+  | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState; stopped?: boolean }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null; qa_report?: string | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
@@ -14,7 +14,7 @@ type Change = { path: string; action: "add" | "change" | "delete"; diff: string 
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
-type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
+type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew; stopped?: boolean }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -30,6 +30,7 @@ export default function Session({ project: initial, onBack }: { project: Project
   const replyId = useRef<string | null>(null); // the reply being streamed
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [stopping, setStopping] = useState(false);
   const [reason, setReason] = useState("");
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
@@ -46,7 +47,7 @@ export default function Session({ project: initial, onBack }: { project: Project
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     setReadOnly(v.read_only);
     const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
-      crew: m.crew ? fromSaved(m.crew) : undefined }));
+      crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped }));
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     setItems(xs);
@@ -113,6 +114,19 @@ export default function Session({ project: initial, onBack }: { project: Project
     }
   }
 
+  // Stop the running reply: the server starts no further tool or model calls and ends the stream.
+  async function stop() {
+    const id = agentRef.current?.threadId;
+    if (!id || !busy || stopping) return;
+    setStopping(true);
+    try {
+      const r = await fetch(`/api/sessions/${id}/stop`, { method: "POST" });
+      if (!r.ok) setError(`Stop failed: ${r.statusText}`);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
   async function send() {
     const agent = agentRef.current;
     const text = input.trim();
@@ -145,7 +159,19 @@ export default function Session({ project: initial, onBack }: { project: Project
                 : [...xs, { kind: "assistant", id: event.messageId, text: event.delta }],
             );
           },
-          onCustomEvent: ({ event }) => setCrew((c) => crewReducer(c, event)),
+          onCustomEvent: ({ event }) => {
+            setCrew((c) => crewReducer(c, event));
+            if (event.name === "reply_stopped") {
+              const note = `[${(event.value as { message: string }).message}]`;
+              const rid = replyId.current ?? `stopped-${crypto.randomUUID()}`;
+              replyId.current = rid;
+              setItems((xs) =>
+                xs.some((x) => x.id === rid)
+                  ? xs.map((x) => (x.id === rid && x.kind === "assistant" ? { ...x, text: `${x.text}\n\n${note}`, stopped: true } : x))
+                  : [...xs, { kind: "assistant", id: rid, text: note, stopped: true }],
+              );
+            }
+          },
           onRunErrorEvent: ({ event }) => setError(event.message),
         },
       );
@@ -153,6 +179,7 @@ export default function Session({ project: initial, onBack }: { project: Project
       setError(String(e));
     } finally {
       setBusy(false);
+      setStopping(false);
       setCrew((c) => {
         const done: CrewState = { ...c, lead: "done",
           assignments: c.assignments.map((a) => (a.status === "working" ? { ...a, status: "error" } : a)) };
@@ -233,7 +260,7 @@ export default function Session({ project: initial, onBack }: { project: Project
               )}
             </article>
           ) : (
-            <div key={it.id} className={`msg ${it.kind}`}>
+            <div key={it.id} className={`msg ${it.kind}${it.stopped ? " stopped" : ""}`}>
               {it.kind === "assistant" ? <Markdown text={it.text} /> : it.text}
               {it.kind === "assistant" && it.crew && it.id !== latestReply?.id && (
                 <a href="#" className={`specialists${picked === it.id ? " shown" : ""}`}
@@ -252,7 +279,10 @@ export default function Session({ project: initial, onBack }: { project: Project
       >
         <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : project ? "Message the Lead" : "Describe the device you want to build"} rows={3} disabled={!!open || readOnly}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>
+        {busy && !open
+          ? <button type="button" className="secondary stop" onClick={stop} disabled={stopping} aria-busy={stopping}>
+              {stopping ? "Stopping…" : "Stop"}</button>
+          : <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>}
       </form>
       </div>
       <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}

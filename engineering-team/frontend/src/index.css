@@ -22,6 +22,7 @@
 .msg { padding: 0.5rem 0.9rem; border-radius: var(--pico-border-radius); max-width: 80ch; }
 .msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--pico-primary-background); color: var(--pico-primary-inverse); }
 .msg.assistant { align-self: flex-start; background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); }
+.msg.stopped { border-left: 3px solid var(--pico-del-color); }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown pre { padding: .75rem; overflow-x: auto; }
 .markdown table { font-size: .9em; }
