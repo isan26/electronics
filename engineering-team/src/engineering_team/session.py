@@ -18,6 +18,7 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from .changeset import ChangeSet
 from .workspace import PathRefused, ProjectWorkspace
 
 CONTEXT_FILES = [
@@ -92,6 +93,24 @@ def read_tools(ws: ProjectWorkspace) -> list[BaseTool]:
     return [ListFiles(ws), ReadFile(ws), SearchFiles(ws)]
 
 
+class _ProposeArgs(BaseModel):
+    path: str = Field(..., description="File path relative to the Project root")
+    content: str = Field("", description="The complete new content of the file (ignored when delete is true)")
+    delete: bool = Field(False, description="True to propose deleting the file")
+
+
+class ProposeChange(_WorkspaceTool):
+    name: str = "propose_change"
+    description: str = (
+        "Propose creating, changing or deleting one Project file. It is added to the Change Set; "
+        "nothing in the Project changes until the user approves the whole Change Set."
+    )
+    args_schema: type[BaseModel] = _ProposeArgs
+
+    def _run(self, path: str, content: str = "", delete: bool = False) -> str:
+        return self._guard(lambda: ChangeSet(self._ws).propose(path, content, delete))
+
+
 # -- path guard hook ----------------------------------------------------------
 
 _agent_workspaces: dict[str, ProjectWorkspace] = {}
@@ -129,7 +148,11 @@ def load_context(ws: ProjectWorkspace) -> str:
     return "\n\n".join(parts) or "(This Project has no context files yet.)"
 
 
-def make_session_flow(ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory) -> Flow:
+def make_session_flow(
+    ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None
+) -> Flow:
+    """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason)."""
+    notes = notes if notes is not None else []
     install_path_guard()
 
     @ConversationConfig(system_prompt="", trace_scope="turn")
@@ -145,10 +168,11 @@ def make_session_flow(ws: ProjectWorkspace, project_title: str, llm_factory: Llm
                 role="Lead",
                 goal=f"Help the user with the electronics Project '{project_title}'.",
                 backstory=(
-                    "You lead an engineering Crew. You can only read the Project: list, read "
-                    "and search its files. Follow the Project Instructions.\n\n" + context
+                    "You lead an engineering Crew. You can list, read and search the Project's "
+                    "files. To change files, use propose_change: it stages the change in a Change "
+                    "Set the user approves or rejects. Follow the Project Instructions.\n\n" + context
                 ),
-                tools=read_tools(ws),
+                tools=[*read_tools(ws), ProposeChange(ws)],
                 llm=llm_factory("Lead"),
                 max_iter=15,
             )
@@ -158,6 +182,9 @@ def make_session_flow(ws: ProjectWorkspace, project_title: str, llm_factory: Llm
                     f"{m.role}: {m.content}" for m in self.state.messages[:-1]
                 )
                 prompt = self.state.current_user_message or ""
+                if notes:
+                    prompt = "\n".join(notes) + "\n\n" + prompt
+                    notes.clear()
                 if history:
                     prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
                 return lead.kickoff(prompt).raw
@@ -173,3 +200,5 @@ class Session:
         self.project_id = project_id
         self.flow = flow
         self.lock = threading.Lock()
+        self.notes: list[str] = []
+        self.interrupt_id: str | None = None  # open Change Set approval
