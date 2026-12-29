@@ -12,7 +12,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
-from .workspace import PathRefused, ProjectWorkspace
+from .workspace import WORKSHOP_FILE, WORKSHOP_PATH, PathRefused, ProjectWorkspace
 
 STAGING = ".crew/staging"
 BINARY_EXT = (".fcstd", ".stl", ".step", ".stp", ".brep")
@@ -56,6 +56,8 @@ class ChangeSet:
         return entries
 
     def _target(self, path: str) -> tuple[str, Path]:
+        if path == WORKSHOP_PATH and self.ws.app_dir:
+            return WORKSHOP_PATH, self.ws.app_dir / WORKSHOP_FILE  # the one target outside the Project
         target = self.ws.resolve(path)
         rel = target.relative_to(self.ws.root).as_posix() if target != self.ws.root else "."
         if rel == "." or any(rel == d or rel.startswith(d + "/")
@@ -69,6 +71,8 @@ class ChangeSet:
 
     def propose(self, path: str, content: str | None, delete: bool = False) -> str:
         rel, target = self._target(path)
+        if delete and rel == WORKSHOP_PATH:
+            raise PathRefused("the Workshop Profile cannot be deleted")
         entries = self.entries()
         staged = self.dir / "files" / rel
         if delete:
@@ -91,7 +95,7 @@ class ChangeSet:
     def summary(self) -> list[dict]:
         out = []
         for rel, action in sorted(self.entries().items()):
-            target = self.ws.root / rel
+            target = self._target(rel)[1]
             old = _text(target) if action != "add" else ""
             new = _text(self.dir / "files" / rel) if action != "delete" else ""
             diff = None

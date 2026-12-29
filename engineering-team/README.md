@@ -53,6 +53,14 @@ the UI shows the Change Set card (diffs, STL/KiCad previews, verification); you 
 Only approval applies it to the Project. A new Project's first Change Set is its scaffold, including
 its row in the root README.
 
+**Workshop Profile** — `engineering-team/workshop.md` holds facts about your workshop that hold in
+every Project (printers and bed sizes, tools, stock boards and parts, filament, preferences). It is
+git-ignored; on first start the app copies the tracked template `workshop.example.md` to it (never
+overwriting). Its contents are given to the Lead and every Specialist, read fresh each run, so edits in
+your own editor are picked up. The Crew may change it only through a Change Set you approve (shown as
+`@engineering-team/workshop.md`); it is the one Engineering Team file a Change Set may touch. The
+**Workshop Profile** link in the project picker shows it read-only.
+
 Per Project, in `<Project>/.crew/`:
 
 - `sessions/<id>.json` — Sessions; `sessions/active` names the active one (earlier ones are read-only)

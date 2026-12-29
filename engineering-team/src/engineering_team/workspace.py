@@ -12,8 +12,34 @@ MAX_READ = 100_000
 MAX_HITS = 200
 
 
+# The one Engineering Team file a Change Set may target, in an explicit path form that
+# cannot collide with a Project path. Read tools never reach it; its content is in context.
+WORKSHOP_PATH = "@engineering-team/workshop.md"
+WORKSHOP_FILE = "workshop.md"
+WORKSHOP_TEMPLATE = "workshop.example.md"
+
+
 class PathRefused(ValueError):
     pass
+
+
+def ensure_workshop_profile(app_dir: Path) -> Path:
+    """Copy the template to the Workshop Profile if it is missing; never overwrite."""
+    f = Path(app_dir) / WORKSHOP_FILE
+    t = Path(app_dir) / WORKSHOP_TEMPLATE
+    if not f.exists():
+        f.write_text(t.read_text(encoding="utf-8") if t.is_file() else "# Workshop Profile\n",
+                     encoding="utf-8")
+    return f
+
+
+def read_workshop_profile(app_dir: Path | None) -> str:
+    if app_dir is None:
+        return ""
+    try:
+        return (Path(app_dir) / WORKSHOP_FILE).read_text(encoding="utf-8")
+    except OSError:
+        return ""
 
 
 class ProjectWorkspace:
@@ -24,6 +50,8 @@ class ProjectWorkspace:
     def resolve(self, path: str | None) -> Path:
         """Resolve a Project-relative path, or raise PathRefused."""
         rel = (path or ".").strip() or "."
+        if rel == WORKSHOP_PATH:
+            raise PathRefused(f"{rel!r} is the Workshop Profile: it is in your context; change it with propose_change")
         p = Path(rel)
         target = (p if p.is_absolute() else self.root / p).resolve()
         if target != self.root and self.root not in target.parents:
@@ -35,6 +63,8 @@ class ProjectWorkspace:
         return target
 
     def allowed(self, path: str | None) -> bool:
+        if path == WORKSHOP_PATH and self.app_dir:
+            return True  # only ChangeSet stages it; resolve() refuses reading it
         try:
             self.resolve(path)
             return True

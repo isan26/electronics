@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field, PrivateAttr
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
-from .workspace import PathRefused, ProjectWorkspace
+from .workspace import WORKSHOP_PATH, PathRefused, ProjectWorkspace, read_workshop_profile
 
 CONTEXT_FILES = [
     ("Project Instructions (AGENTS.md)", "AGENTS.md"),
@@ -176,6 +176,16 @@ def install_path_guard() -> None:
 
 # -- the flow -----------------------------------------------------------------
 
+def workshop_context(ws: ProjectWorkspace) -> str:
+    """The Workshop Profile, read fresh each run, for the Lead and every Specialist."""
+    text = read_workshop_profile(ws.app_dir).strip()
+    if not text:
+        return ""
+    return (f"## Workshop Profile ({WORKSHOP_PATH})\n\nFacts about the user's workshop that hold in every "
+            "Project. Do not ask for what is here. To change it, propose_change with the path "
+            f"{WORKSHOP_PATH} and the complete new content.\n\n{text}")
+
+
 def load_context(ws: ProjectWorkspace) -> str:
     parts = []
     for title, rel in CONTEXT_FILES:
@@ -226,6 +236,8 @@ def make_session_flow(
                 context = NEW_PROJECT_CONTEXT
             else:
                 context = load_context(ws)  # loaded at the start of every run
+            if workshop := workshop_context(ws):
+                context += "\n\n" + workshop
             questions.clear()
             waiting_on = [dict(q) for q in open_questions]  # unanswered when this turn started
             user_message = self.state.current_user_message or ""

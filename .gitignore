@@ -20,3 +20,4 @@ __pycache__/
 *.jks
 *.keystore
 engineering-team/vendor/
+engineering-team/workshop.md

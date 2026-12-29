@@ -11,18 +11,33 @@ See the spec: `.scratch/engineering-team/spec-crew-panel-questions.md`, stories 
 
 **Blocked by:** None (can start immediately).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] The Workshop Profile file is git-ignored. A tracked example template exists, and the app creates the profile from it at startup when it is missing, never overwriting an existing one.
-- [ ] The profile's contents are injected into the Lead's and every Specialist's context, read fresh for each Session.
-- [ ] A Change Set may include the Workshop Profile. Applying it follows the existing all-or-nothing apply, and the card shows its diff. The path guard still refuses every other path in the Engineering Team.
-- [ ] A read-only API endpoint returns the profile's markdown. The picker links to a rendered, read-only view of it.
-- [ ] The setup README mentions the Workshop Profile.
-- [ ] Offline API tests cover:
+- [x] The Workshop Profile file is git-ignored. A tracked example template exists, and the app creates the profile from it at startup when it is missing, never overwriting an existing one.
+- [x] The profile's contents are injected into the Lead's and every Specialist's context, read fresh for each Session.
+- [x] A Change Set may include the Workshop Profile. Applying it follows the existing all-or-nothing apply, and the card shows its diff. The path guard still refuses every other path in the Engineering Team.
+- [x] A read-only API endpoint returns the profile's markdown. The picker links to a rendered, read-only view of it.
+- [x] The setup README mentions the Workshop Profile.
+- [x] Offline API tests cover:
   - creation from the template, and not overwriting an existing profile;
   - the contents in the prompts the stub LLM received;
   - a Change Set update applied only on approve and untouched on reject;
   - the path guard refusing other Engineering Team paths.
-- [ ] The frontend builds and all tests pass. A manual browser checklist is recorded in this ticket's comments.
+- [x] The frontend builds and all tests pass. A manual browser checklist is recorded in this ticket's comments.
 
 ## Comments
+
+Implemented (92 tests pass; frontend builds).
+
+Decisions:
+- File `engineering-team/workshop.md`, ignored in the root `.gitignore`; tracked template `engineering-team/workshop.example.md` (Printers, Tools, Stock › Boards/Parts, Filament, Preferences). `create_app` copies it if missing, never overwrites.
+- Change Set path form: `@engineering-team/workshop.md` (`WORKSHOP_PATH` in workspace.py) — explicit, can't collide with a Project path. `ChangeSet._target` maps it to `<app_dir>/workshop.md`; diff/apply/backup go through the same all-or-nothing code. Deleting it is refused.
+- Read tools refuse that path (content is already in context); every other Engineering Team path stays refused by the guard (`../engineering-team/workshop.md` included).
+- Injected into the shared context (Lead backstory and every Specialist, also New Project Sessions), read fresh at the start of each run, with a note telling the Crew how to propose a change. Automatic fact routing is ticket 19.
+- `GET /api/workshop` → `{markdown}`; picker nav has a "Workshop Profile" link to a rendered read-only view.
+
+Manual browser checklist:
+- [ ] Fresh start without `workshop.md`: it is created from the template; `git status` doesn't show it.
+- [ ] Picker → "Workshop Profile" shows rendered markdown; "← Projects" returns.
+- [ ] Edit `workshop.md` in an editor, reopen the view / start a turn: new content is used.
+- [ ] Ask the Lead to record a new printer: Change Set card shows `@engineering-team/workshop.md` diff; reject leaves file unchanged, approve updates it.

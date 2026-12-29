@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Markdown from "./Markdown";
 import Session from "./Session";
 import ThemeMenu from "./ThemeMenu";
 
@@ -18,6 +19,13 @@ export default function App() {
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<Project | "new" | null>(null);
+  const [workshop, setWorkshop] = useState<string | null>(null);
+
+  const showWorkshop = () =>
+    fetch("/api/workshop")
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.statusText)))
+      .then((d) => setWorkshop(d.markdown))
+      .catch((e) => setError(String(e)));
 
   useEffect(() => {
     fetch(`/api/projects?page=${page}`)
@@ -28,6 +36,17 @@ export default function App() {
 
   // Reload the picker on return, so a newly created Project shows up.
   if (open) return <Session project={open === "new" ? null : open} onBack={() => { setOpen(null); setPage(1); setData(null); setReload((n) => n + 1); }} />;
+  if (workshop !== null)
+    return (
+      <main className="container">
+        <nav>
+          <ul><li><button className="secondary" onClick={() => setWorkshop(null)}>← Projects</button></li></ul>
+          <ul><li><ThemeMenu /></li></ul>
+        </nav>
+        <p><small>Read-only. It changes only through a Change Set you approve, or when you edit <code>workshop.md</code> yourself.</small></p>
+        <article><Markdown text={workshop || "_The Workshop Profile is empty._"} /></article>
+      </main>
+    );
   if (error) return <main className="container"><p className="error">Could not load Projects: {error}</p></main>;
   if (!data) return <main className="container" aria-busy="true">Loading…</main>;
 
@@ -35,7 +54,10 @@ export default function App() {
     <main className="container">
       <nav>
         <ul><li><h1>Engineering Team</h1></li></ul>
-        <ul><li><ThemeMenu /></li></ul>
+        <ul>
+          <li><a href="#" onClick={(e) => { e.preventDefault(); showWorkshop(); }}>Workshop Profile</a></li>
+          <li><ThemeMenu /></li>
+        </ul>
       </nav>
       <div className="grid-cards">
         {data.include_new_project_card && (
