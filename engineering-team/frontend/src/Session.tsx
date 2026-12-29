@@ -8,6 +8,8 @@ type Item =
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null };
 type GitFile = { status: string; path: string };
+type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
+type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[] } | null };
 
 export default function Session({ project, onBack }: { project: { id: string; title: string }; onBack: () => void }) {
   const agentRef = useRef<HttpAgent | null>(null);
@@ -16,15 +18,33 @@ export default function Session({ project, onBack }: { project: { id: string; ti
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [past, setPast] = useState<Summary[]>([]);
+  const [readOnly, setReadOnly] = useState(false);
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
+  const base = `/api/projects/${encodeURIComponent(project.id)}/sessions`;
+  const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
+
+  function show(v: View) {
+    agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
+    setReadOnly(v.read_only);
+    const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content }));
+    if (v.pending_approval)
+      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, state: "open" });
+    setItems(xs);
+    fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
+  }
+  const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
+  const create = () => fetch(base, { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
 
   useEffect(() => {
-    fetch(`/api/projects/${encodeURIComponent(project.id)}/sessions`, { method: "POST" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.statusText)))
-      .then((s) => {
-        agentRef.current = new HttpAgent({ url: "/api/agent", threadId: s.id });
+    // Continue the Project's active Session if there is one, else start a new one.
+    fetch(base).then(json)
+      .then((d: { sessions: Summary[] }) => {
+        const active = d.sessions.find((x) => x.active);
+        return active ? reopen(active.id) : create();
       })
       .catch((e) => setError(String(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project.id]);
 
   const upsert = (it: Item) =>
@@ -61,7 +81,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
   async function send() {
     const agent = agentRef.current;
     const text = input.trim();
-    if (!agent || !text || busy || open) return;
+    if (!agent || !text || busy || open || readOnly) return;
     const id = crypto.randomUUID();
     setInput("");
     setError(null);
@@ -104,7 +124,15 @@ export default function Session({ project, onBack }: { project: { id: string; ti
       <header>
         <button onClick={onBack}>← Projects</button>
         <h1>{project.title}</h1>
+        <button onClick={create} disabled={busy}>New Session</button>
+        <select value="" onChange={(e) => e.target.value && reopen(e.target.value)}>
+          <option value="">Past Sessions…</option>
+          {past.map((x) => (
+            <option key={x.id} value={x.id}>{x.created.slice(0, 10)} {x.title ?? "(empty)"}{x.active ? " (active)" : ""}</option>
+          ))}
+        </select>
       </header>
+      {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
       <div className="chat">
         {items.map((it) =>
           it.kind === "changes" ? (
@@ -118,7 +146,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
                   ))}</pre> : <p>(binary file, no text diff)</p>}
                 </details>
               ))}
-              {it.state === "open" && (
+              {it.state === "open" && !readOnly && (
                 <div className="decide">
                   <button disabled={busy} onClick={() => decide(it, "approved")}>Approve</button>
                   <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for rejecting (optional)" />
@@ -151,9 +179,9 @@ export default function Session({ project, onBack }: { project: { id: string; ti
           send();
         }}
       >
-        <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : "Message the Lead"} rows={3} disabled={!!open}
+        <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : "Message the Lead"} rows={3} disabled={!!open || readOnly}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        <button type="submit" disabled={busy || !!open || !input.trim()}>Send</button>
+        <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>
       </form>
     </main>
   );

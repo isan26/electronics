@@ -33,7 +33,8 @@ class ChangeSet:
     def _target(self, path: str) -> tuple[str, Path]:
         target = self.ws.resolve(path)
         rel = target.relative_to(self.ws.root).as_posix() if target != self.ws.root else "."
-        if rel == "." or rel == ".crew/staging" or rel.startswith(".crew/staging/"):
+        if rel == "." or any(rel == d or rel.startswith(d + "/")
+                             for d in (".crew/staging", ".crew/sessions", ".crew/history")):
             raise PathRefused(f"{path!r} cannot be changed")
         if target.is_dir():
             raise PathRefused(f"{path!r} is a folder")

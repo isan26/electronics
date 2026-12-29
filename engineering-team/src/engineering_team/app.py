@@ -20,7 +20,8 @@ from ag_ui.core import events as E
 from .agui_bridge import AguiTranslator
 from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
-from .session import LlmFactory, Session, default_llm_factory, make_session_flow
+from .session import LlmFactory, Session, default_llm_factory, make_session_flow, propose_memory
+from .store import SessionRecord
 from .workspace import ProjectWorkspace
 
 
@@ -36,7 +37,7 @@ def _sse(events: Iterator[Any], accept: str | None) -> StreamingResponse:
     return StreamingResponse(body(), media_type=encoder.get_content_type())
 
 
-def _turn(s: Session, text: str, thread_id: str, run_id: str) -> Iterator[Any]:
+def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFactory) -> Iterator[Any]:
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
     yield from tr.start()
     try:
@@ -46,9 +47,17 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str) -> Iterator[Any]:
         reply = stream.result
     except Exception as exc:
         ChangeSet(s.ws).clear()
+        s.record.save()
+        s.record.append("user", text)
         yield from tr.error(f"{type(exc).__name__}: {exc}")
         return
     reply = reply if isinstance(reply, str) else str(reply)
+    s.record.append("user", text)  # History is written without approval
+    s.record.append("assistant", reply)
+    try:
+        propose_memory(s.ws, llm_factory, text, reply)
+    except Exception:
+        pass  # a failed summary never loses the turn
     cs = ChangeSet(s.ws)
     changes = cs.summary()
     if not changes:
@@ -90,6 +99,31 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     settings = settings or load_settings()
     llm_factory = llm_factory or default_llm_factory
     sessions: dict[str, Session] = {}
+
+    def _build(rec: SessionRecord) -> Session:
+        p = catalog.get(rec.project_id)
+        ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
+        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages)
+        return Session(rec, flow, ws)
+
+    def _session(session_id: str) -> Session:
+        """An open Session, or one restored from disk (e.g. after a restart)."""
+        s = sessions.get(session_id)
+        if s is None:
+            for p in catalog.list_projects():
+                rec = SessionRecord.load(settings.projects_root / p.id, session_id)
+                if rec is not None:
+                    s = sessions[session_id] = _build(rec)
+                    break
+        if s is None:
+            raise HTTPException(404, "Session not found")
+        return s
+
+    def _view(s: Session) -> dict:
+        out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None}
+        if s.interrupt_id and s.record.active:
+            out["pending_approval"] = {"id": s.interrupt_id, "changes": ChangeSet(s.ws).summary()}
+        return out
     catalog = ProjectCatalog(settings.projects_root, settings.app_dir)
     app = FastAPI(title="Engineering Team")
 
@@ -109,35 +143,34 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         p = catalog.get(project_id)
         if p is None:
             raise HTTPException(404, "Project not found")
-        ws = ProjectWorkspace(settings.projects_root / project_id, settings.app_dir)
-        notes: list[str] = []
-        s = Session(project_id, make_session_flow(ws, p.title, llm_factory, notes))
-        s.notes, s.ws = notes, ws
-        ChangeSet(ws).clear()  # a new Session starts with an empty Change Set
-        sessions[s.id] = s
-        return {"id": s.id, "project_id": project_id}
+        root = settings.projects_root / project_id
+        # The new Session becomes the Project's active one; earlier ones turn read-only.
+        rec = SessionRecord.create(root, project_id, uuid.uuid4().hex)
+        ChangeSet(ProjectWorkspace(root, settings.app_dir)).clear()  # starts with an empty Change Set
+        s = sessions[rec.id] = _build(rec)
+        return _view(s)
+
+    @app.get("/api/projects/{project_id}/sessions")
+    def list_sessions(project_id: str):
+        if catalog.get(project_id) is None:
+            raise HTTPException(404, "Project not found")
+        return {"sessions": [r.summary() for r in SessionRecord.list(settings.projects_root / project_id)]}
 
     @app.get("/api/sessions/{session_id}")
     def get_session(session_id: str):
-        s = sessions.get(session_id)
-        if s is None:
-            raise HTTPException(404, "Session not found")
-        return {"id": s.id, "project_id": s.project_id}
+        return _view(_session(session_id))
 
     @app.get("/api/sessions/{session_id}/git-status")
     def session_git_status(session_id: str):
-        s = sessions.get(session_id)
-        if s is None:
-            raise HTTPException(404, "Session not found")
-        return git_status(s.ws.root)
+        return git_status(_session(session_id).ws.root)
 
     @app.post("/api/agent")
     async def agent(request: Request):
         """AG-UI endpoint: threadId is the Session id."""
         run = RunAgentInput.model_validate(await request.json())
-        s = sessions.get(run.thread_id)
-        if s is None:
-            raise HTTPException(404, "Session not found")
+        s = _session(run.thread_id)
+        if not s.record.active:
+            raise HTTPException(409, "This Session is read-only: another Session is active on the Project.")
         if run.resume:
             entry = run.resume[0].model_dump()
             if not s.interrupt_id or entry.get("interrupt_id") != s.interrupt_id:
@@ -147,6 +180,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             try:
                 s.interrupt_id = None
                 events = _decide(s, entry, run.thread_id, run.run_id)
+                s.record.save()
             finally:
                 s.lock.release()
             return _sse(iter(events), request.headers.get("accept"))
@@ -162,8 +196,9 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
 
         def turn():
             try:
-                yield from _turn(s, text, run.thread_id, run.run_id)
+                yield from _turn(s, text, run.thread_id, run.run_id, llm_factory)
             finally:
+                s.record.save()
                 s.lock.release()
 
         return _sse(turn(), request.headers.get("accept"))

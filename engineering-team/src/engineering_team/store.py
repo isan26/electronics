@@ -1,0 +1,113 @@
+"""Session Store: Session state, History and Memory proposals on disk.
+
+A Session's state lives in `.crew/sessions/<id>.json` inside its Project, so it
+survives restarts, including an open Change Set approval (whose files stay in
+`.crew/staging/`). Each Project has one active Session (`.crew/sessions/active`):
+the newest. Every other Session opens read-only.
+
+History is appended to `.crew/history/<YYYY-MM-DD>-<slug>.md` without approval.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+from pathlib import Path
+
+SESSIONS = ".crew/sessions"
+HISTORY = ".crew/history"
+MEMORY = ".crew/memory.md"
+
+
+def _slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return s[:40].strip("-") or "session"
+
+
+class SessionRecord:
+    """The persisted part of a Session."""
+
+    def __init__(self, project_root: Path, data: dict):
+        self.project_root = Path(project_root)
+        self.data = data
+
+    # fields
+    id = property(lambda self: self.data["id"])
+    project_id = property(lambda self: self.data["project_id"])
+    messages: list = property(lambda self: self.data["messages"])  # type: ignore[assignment]
+    notes: list = property(lambda self: self.data["notes"])  # type: ignore[assignment]
+
+    @property
+    def interrupt_id(self) -> str | None:
+        return self.data.get("interrupt_id")
+
+    @interrupt_id.setter
+    def interrupt_id(self, value: str | None) -> None:
+        self.data["interrupt_id"] = value
+        self.save()
+
+    @property
+    def path(self) -> Path:
+        return self.project_root / SESSIONS / f"{self.id}.json"
+
+    @property
+    def active(self) -> bool:
+        f = self.project_root / SESSIONS / "active"
+        return f.is_file() and f.read_text().strip() == self.id
+
+    @classmethod
+    def create(cls, project_root: Path, project_id: str, session_id: str) -> "SessionRecord":
+        rec = cls(project_root, {
+            "id": session_id, "project_id": project_id,
+            "created": dt.datetime.now().isoformat(timespec="seconds"),
+            "history_file": None, "title": None,
+            "messages": [], "notes": [], "interrupt_id": None,
+        })
+        rec.save()
+        (project_root / SESSIONS / "active").write_text(session_id)
+        return rec
+
+    @classmethod
+    def load(cls, project_root: Path, session_id: str) -> "SessionRecord | None":
+        if not re.fullmatch(r"[0-9a-f]{32}", session_id):
+            return None
+        f = Path(project_root) / SESSIONS / f"{session_id}.json"
+        if not f.is_file():
+            return None
+        return cls(project_root, json.loads(f.read_text()))
+
+    @classmethod
+    def list(cls, project_root: Path) -> list["SessionRecord"]:
+        d = Path(project_root) / SESSIONS
+        recs = [cls(project_root, json.loads(f.read_text())) for f in d.glob("*.json")] if d.is_dir() else []
+        return sorted(recs, key=lambda r: r.data["created"], reverse=True)
+
+    def save(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, indent=1))
+        tmp.replace(self.path)
+
+    # history
+    def append(self, role: str, content: str) -> None:
+        """Record one message in the Session state and its History file."""
+        if self.data["history_file"] is None:
+            day = dt.date.today().isoformat()
+            name = f"{day}-{_slug(content)}-{self.id[:6]}.md"
+            self.data["history_file"] = name
+            self.data["title"] = content.strip().splitlines()[0][:80] if content.strip() else "Session"
+            hist = self.project_root / HISTORY / name
+            hist.parent.mkdir(parents=True, exist_ok=True)
+            hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
+        self.messages.append({"role": role, "content": content})
+        self.save()
+        label = "User" if role == "user" else "Crew"
+        with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:
+            f.write(f"## {label}\n\n{content.strip()}\n\n")
+
+    def summary(self) -> dict:
+        return {
+            "id": self.id, "project_id": self.project_id, "created": self.data["created"],
+            "title": self.data["title"], "history_file": self.data["history_file"],
+            "active": self.active, "read_only": not self.active,
+        }

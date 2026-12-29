@@ -6,6 +6,7 @@ before-tool-call hook refuses any path the Project Workspace does not allow.
 from __future__ import annotations
 
 import os
+import re
 import threading
 import uuid
 from collections.abc import Callable
@@ -149,10 +150,14 @@ def load_context(ws: ProjectWorkspace) -> str:
 
 
 def make_session_flow(
-    ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None
+    ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
+    transcript: list[dict] | None = None,
 ) -> Flow:
-    """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason)."""
+    """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
+    `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
+    so a Flow rebuilt after a restart continues the conversation."""
     notes = notes if notes is not None else []
+    transcript = transcript if transcript is not None else []
     install_path_guard()
 
     @ConversationConfig(system_prompt="", trace_scope="turn")
@@ -178,9 +183,7 @@ def make_session_flow(
             )
             _agent_workspaces[str(lead.id)] = ws
             try:
-                history = "\n".join(
-                    f"{m.role}: {m.content}" for m in self.state.messages[:-1]
-                )
+                history = "\n".join(f"{m['role']}: {m['content']}" for m in transcript)
                 prompt = self.state.current_user_message or ""
                 if notes:
                     prompt = "\n".join(notes) + "\n\n" + prompt
@@ -194,11 +197,48 @@ def make_session_flow(
     return SessionFlow()
 
 
+# -- memory summariser -------------------------------------------------------
+
+MEMORY_PROMPT = """You keep the Memory of an electronics Project: a short markdown file of
+lasting decisions, facts and preferences (not a transcript). Given the current Memory and the
+latest exchange, decide whether Memory should change. If not, reply exactly NO_CHANGE.
+Otherwise reply with the complete new Memory file between <memory> and </memory>."""
+
+_MEMORY_RE = re.compile(r"<memory>(.*?)</memory>", re.S)
+
+
+def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, reply: str) -> bool:
+    """Ask the summariser for a Memory update; stage it in the Change Set. True if staged."""
+    current = ws.read_optional(".crew/memory.md") or ""
+    out = llm_factory("Memory").call([
+        {"role": "system", "content": MEMORY_PROMPT},
+        {"role": "user", "content": f"Current Memory:\n{current or '(empty)'}\n\n"
+                                    f"User: {user}\n\nCrew: {reply}"},
+    ])
+    m = _MEMORY_RE.search(out if isinstance(out, str) else str(out))
+    if not m:
+        return False
+    new = m.group(1).strip() + "\n"
+    if new.strip() == current.strip():
+        return False
+    ChangeSet(ws).propose(".crew/memory.md", new)
+    return True
+
+
 class Session:
-    def __init__(self, project_id: str, flow: Flow):
-        self.id = uuid.uuid4().hex
-        self.project_id = project_id
+    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace):
+        self.record = record  # SessionRecord: persisted messages, notes, approval
+        self.id = record.id
+        self.project_id = record.project_id
         self.flow = flow
+        self.ws = ws
+        self.notes: list[str] = record.notes
         self.lock = threading.Lock()
-        self.notes: list[str] = []
-        self.interrupt_id: str | None = None  # open Change Set approval
+
+    @property
+    def interrupt_id(self) -> str | None:
+        return self.record.interrupt_id
+
+    @interrupt_id.setter
+    def interrupt_id(self, value: str | None) -> None:
+        self.record.interrupt_id = value
