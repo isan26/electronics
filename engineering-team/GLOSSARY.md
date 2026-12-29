@@ -20,9 +20,21 @@ _Avoid_: Manager, orchestrator
 An agent with one discipline: electronics, firmware, research, mechanical, PCB or QA.
 _Avoid_: Worker, sub-agent
 
+**Assignment**:
+One piece of work the **Lead** hands to one **Specialist** during a reply, together with what the **Specialist** did and what it reported back.
+_Avoid_: Task, sub-agent run, delegation
+
 **Change Set**:
 A group of proposed file changes to a **Project** that the user approves or rejects as a whole before any file is written.
 _Avoid_: Patch, diff, edit
+
+**Question**:
+Something the **Lead** or a **Specialist** needs from the user before it can continue, because it would change whether the work fits, works or is safe; asking it ends the **Crew's** reply until the user answers.
+_Avoid_: Clarification, prompt, open question
+
+**Assumption**:
+A stated default the **Crew** uses in place of a missing fact too minor to be a **Question**, listed so the user can correct it.
+_Avoid_: Guess
 
 **Parametric Model**:
 A 3D part kept as an editable history of named steps (sketches, then features built on them) driven by named dimensions, so a later change edits a step rather than rebuilding the part.
@@ -39,6 +51,10 @@ _Avoid_: Log, transcript
 **Memory**:
 Facts about a **Project** distilled from its **History** and carried into every new **Session**.
 _Avoid_: Context, notes
+
+**Workshop Profile**:
+Facts about the user's equipment, materials and standing preferences that hold across every **Project**, such as their printers and bed sizes, carried into every **Session** and kept up to date as **Projects** reveal more.
+_Avoid_: User profile, settings, global memory
 
 **Project Instructions**:
 The user-editable guidance in a **Project's** `AGENTS.md` that the **Crew** follows.
