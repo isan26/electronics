@@ -24,7 +24,7 @@ from .kicad import KiCadAdapter, KiCadCli
 from .verify import Firmware, Verifier, load_verification
 from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
-from .session import LlmFactory, Session, default_llm_factory, make_session_flow, propose_memory
+from .session import LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
 from .store import SessionRecord
 from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
@@ -79,7 +79,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         s.interrupt_id,
         f"Apply {len(changes)} file change(s) to the Project?",
         metadata={"changes": changes, "verification": load_verification(cs.dir),
-                  "choices": ["approved", "rejected"]},
+                  "qa_report": load_qa_report(cs.dir), "choices": ["approved", "rejected"]},
     )
 
 
@@ -143,7 +143,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         if s.interrupt_id and s.record.active:
             cs = ChangeSet(s.ws)
             out["pending_approval"] = {"id": s.interrupt_id, "changes": cs.summary(),
-                                       "verification": load_verification(cs.dir)}
+                                       "verification": load_verification(cs.dir),
+                                       "qa_report": load_qa_report(cs.dir)}
         return out
     catalog = ProjectCatalog(settings.projects_root, settings.app_dir)
     app = FastAPI(title="Engineering Team")

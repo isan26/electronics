@@ -6,6 +6,7 @@ before-tool-call hook refuses any path the Project Workspace does not allow.
 from __future__ import annotations
 
 import os
+from pathlib import Path
 import re
 import threading
 import uuid
@@ -248,14 +249,40 @@ def make_session_flow(
                         from .verify import describe, run_verification
                         cs = ChangeSet(ws)
                         gate = describe(run_verification(verifier, ws.root, cs.dir, cs.entries()))
-                    verdict = run_specialist("qa", qa_task(changes, gate))
-                    reply = f"{reply}\n\n{verdict}"
+                    report = run_specialist("qa", qa_task(changes, gate))
+                    save_qa_report(ChangeSet(ws).dir, report)  # full report: panel + Change Set card
+                    reply = f"{reply}\n\n{qa_verdict(report)}"
                 return reply
             finally:
                 for aid in registered:
                     _agent_workspaces.pop(aid, None)
 
     return SessionFlow()
+
+
+# -- QA report ----------------------------------------------------------------
+
+QA_REPORT = "qa_report.md"  # in staging, beside the staged files: never applied
+_VERDICT_RE = re.compile(r"\bQA\s*[:\-]\s*\**\s*(pass|fail)", re.I)
+
+
+def qa_verdict(report: str) -> str:
+    """The one-line verdict kept in the Lead's reply (the full report lives elsewhere)."""
+    m = _VERDICT_RE.search(report or "")
+    word = m.group(1).lower() if m else "see report"
+    return f"QA: {word} (full report under QA in the Crew panel)"
+
+
+def save_qa_report(staging: Path, report: str) -> None:
+    staging.mkdir(parents=True, exist_ok=True)
+    (staging / QA_REPORT).write_text(report or "")
+
+
+def load_qa_report(staging: Path) -> str | None:
+    try:
+        return (staging / QA_REPORT).read_text()
+    except OSError:
+        return None
 
 
 # -- memory summariser -------------------------------------------------------

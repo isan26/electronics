@@ -7,14 +7,14 @@ import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type Save
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState }
-  | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null };
+  | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null; qa_report?: string | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
   check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
-type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null } | null };
+type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -48,7 +48,7 @@ export default function Session({ project: initial, onBack }: { project: Project
     const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
       crew: m.crew ? fromSaved(m.crew) : undefined }));
     if (v.pending_approval)
-      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, state: "open" });
+      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     setItems(xs);
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
     setCrew((last?.kind === "assistant" && last.crew) || emptyCrew);
@@ -133,8 +133,8 @@ export default function Session({ project: initial, onBack }: { project: Project
           onRunFinishedEvent: (p) => {
             if (p.outcome !== "interrupt") return;
             for (const i of p.interrupts) {
-              const md = (i.metadata ?? {}) as { changes?: Change[]; verification?: Verification | null };
-              upsert({ kind: "changes", id: i.id, message: i.message ?? "", changes: md.changes ?? [], verification: md.verification, state: "open" });
+              const md = (i.metadata ?? {}) as { changes?: Change[]; verification?: Verification | null; qa_report?: string | null };
+              upsert({ kind: "changes", id: i.id, message: i.message ?? "", changes: md.changes ?? [], verification: md.verification, qa_report: md.qa_report, state: "open" });
             }
           },
           onTextMessageContentEvent: ({ event }) => {
@@ -196,6 +196,12 @@ export default function Session({ project: initial, onBack }: { project: Project
                       {c.messages.length > 0 && <ul>{c.messages.map((m, n) => <li key={n}>{m}</li>)}</ul>}
                     </li>))}</ul>
                 </div>
+              )}
+              {it.qa_report && (
+                <details className="qa-report" open={it.state === "open"}>
+                  <summary><strong>QA report</strong></summary>
+                  <Markdown text={it.qa_report} />
+                </details>
               )}
               {it.changes.map((c) => (
                 <details key={c.path} open={it.state === "open"}>
