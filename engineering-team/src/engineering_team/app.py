@@ -22,6 +22,7 @@ from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import LlmFactory, Session, default_llm_factory, make_session_flow, propose_memory
 from .store import SessionRecord
+from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
 
 
@@ -55,7 +56,8 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     s.record.append("user", text)  # History is written without approval
     s.record.append("assistant", reply)
     try:
-        propose_memory(s.ws, llm_factory, text, reply)
+        if s.project_id is not None:
+            propose_memory(s.ws, llm_factory, text, reply)
     except Exception:
         pass  # a failed summary never loses the turn
     cs = ChangeSet(s.ws)
@@ -73,7 +75,8 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     )
 
 
-def _decide(s: Session, entry: dict, thread_id: str, run_id: str) -> list[Any]:
+def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
+            on_applied: Any = None) -> list[Any]:
     tr = AguiTranslator(thread_id, run_id)
     out = tr.start()
     payload = entry.get("payload") or {}
@@ -84,8 +87,10 @@ def _decide(s: Session, entry: dict, thread_id: str, run_id: str) -> list[Any]:
         except Exception as exc:
             cs.clear()
             return out + tr.error(f"Nothing was applied: {type(exc).__name__}: {exc}")
-        out.append(E.CustomEvent(name="change_set_applied",
-                                 value={"files": files, "git_status": git_status(s.ws.root)}))
+        value = {"files": files, "git_status": git_status(s.ws.root)}
+        if on_applied:
+            value |= on_applied(s) or {}
+        out.append(E.CustomEvent(name="change_set_applied", value=value))
         return out + tr.finish()
     reason = str(payload.get("reason") or "").strip()
     cs.clear()
@@ -150,6 +155,29 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         s = sessions[rec.id] = _build(rec)
         return _view(s)
 
+    @app.post("/api/sessions", status_code=201)
+    def create_new_project_session():
+        """A Session with no Project yet: its first Change Set is the scaffold."""
+        ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
+        rec = DraftRecord(uuid.uuid4().hex)
+        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True)
+        s = sessions[rec.id] = Session(rec, flow, ws)
+        return _view(s)
+
+    def _adopt(s: Session) -> dict | None:
+        """After the scaffold is applied, the Session continues on the new Project."""
+        ws = s.ws
+        if not isinstance(ws, ScaffoldWorkspace) or not ws.folder or catalog.get(ws.folder) is None:
+            return None
+        ws.discard()
+        root = settings.projects_root / ws.folder
+        rec = SessionRecord.create(root, ws.folder, s.id)
+        rec.data["notes"] = list(s.record.notes)
+        for m in s.record.messages:
+            rec.append(m["role"], m["content"])
+        sessions[s.id] = _build(rec)
+        return {"project": catalog.get(ws.folder).to_dict()}
+
     @app.get("/api/projects/{project_id}/sessions")
     def list_sessions(project_id: str):
         if catalog.get(project_id) is None:
@@ -179,7 +207,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                 raise HTTPException(409, "A message is already running in this Session.")
             try:
                 s.interrupt_id = None
-                events = _decide(s, entry, run.thread_id, run.run_id)
+                events = _decide(s, entry, run.thread_id, run.run_id, _adopt)
                 s.record.save()
             finally:
                 s.lock.release()

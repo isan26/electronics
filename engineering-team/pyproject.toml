@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn>=0.30",
     "python-dotenv>=1.0",
     "ag-ui-protocol>=1.0",
+    "pypdf>=7.4.2",
 ]
 
 [project.scripts]

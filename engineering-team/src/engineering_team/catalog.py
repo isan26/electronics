@@ -140,3 +140,21 @@ def _last_session(project: Path) -> str | None:
         return None
     dates = [m.group(1) for f in history.glob("*.md") if (m := _HISTORY_DATE.match(f.name))]
     return max(dates) if dates else None
+
+
+def _link(target: str) -> str:
+    return f"<{target}>" if re.search(r"[\s()<>]", target) else target
+
+
+def with_index_row(readme: str, folder: str, title: str, description: str) -> str:
+    """The root README with a new index row (and section) for a Project: a proposed change."""
+    row = f"| [{title}](#{_slug(title)}) | {description} |"
+    section = f"## [{title}]({_link(folder + '/')})\n\n{description}\n"
+    lines = readme.splitlines()
+    last = max((i for i, l in enumerate(lines) if l.lstrip().startswith("|")), default=None)
+    if last is None:
+        head = lines or ["# Electronics", "", "An index of the electronics projects in this repository."]
+        lines = head + ["", "| Project | Description |", "| --- | --- |", row]
+    else:
+        lines.insert(last + 1, row)
+    return "\n".join(lines).rstrip("\n") + "\n\n" + section

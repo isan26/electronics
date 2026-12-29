@@ -29,6 +29,17 @@ CONTEXT_FILES = [
     ("Memory (.crew/memory.md)", ".crew/memory.md"),
 ]
 
+NEW_PROJECT_CONTEXT = (
+    "This Session has no Project yet. The user describes a new device. Once you understand it, "
+    "call propose_new_project once to propose the scaffold (folder, title, description, README, "
+    "AGENTS.md Project Instructions, GLOSSARY.md). Ask a short question first only if the "
+    "description is too vague to name the Project."
+)
+NO_AGENTS_NOTE = (
+    "Note: this Project has no AGENTS.md (Project Instructions). Include a starter AGENTS.md, "
+    "based on the Project's files, in this run's Change Set using propose_change."
+)
+
 LlmFactory = Callable[[str], BaseLLM]
 
 
@@ -152,7 +163,7 @@ def load_context(ws: ProjectWorkspace) -> str:
 
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
-    transcript: list[dict] | None = None,
+    transcript: list[dict] | None = None, new_project: bool = False,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -169,7 +180,10 @@ def make_session_flow(
         @listen("LEAD")
         def run_lead(self) -> str:
             """Every message goes to the Lead."""
-            context = load_context(ws)  # loaded at the start of every run
+            if new_project:
+                context = NEW_PROJECT_CONTEXT
+            else:
+                context = load_context(ws)  # loaded at the start of every run
             registered: list[str] = []
 
             def register(agent: Agent) -> Agent:
@@ -187,17 +201,24 @@ def make_session_flow(
                 agent = register(specialist_agent(key, tools_for(key), llm_factory(SPECIALISTS[key].role), context))
                 return agent.kickoff(task).raw
 
+            lead_tools = [*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist)]
+            if new_project:
+                from .scaffold import ProposeNewProject
+                lead_tools.insert(0, ProposeNewProject(ws))
             lead = register(Agent(
                 role="Lead",
-                goal=f"Help the user with the electronics Project '{project_title}'.",
+                goal=("Help the user start a new electronics Project." if new_project else
+                      f"Help the user with the electronics Project '{project_title}'."),
                 backstory=lead_backstory(context),
-                tools=[*read_tools(ws), ProposeChange(ws), DelegateToSpecialist(run_specialist)],
+                tools=lead_tools,
                 llm=llm_factory("Lead"),
                 max_iter=15,
             ))
             try:
                 history = "\n".join(f"{m['role']}: {m['content']}" for m in transcript)
                 prompt = self.state.current_user_message or ""
+                if not new_project and ws.read_optional("AGENTS.md") is None:
+                    prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
                 if notes:
                     prompt = "\n".join(notes) + "\n\n" + prompt
                     notes.clear()

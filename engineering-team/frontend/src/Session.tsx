@@ -11,7 +11,12 @@ type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[] } | null };
 
-export default function Session({ project, onBack }: { project: { id: string; title: string }; onBack: () => void }) {
+type ProjectRef = { id: string; title: string };
+
+// `project` is null for "Create new project": the Session starts without one and moves onto
+// the new Project once its scaffold Change Set is approved.
+export default function Session({ project: initial, onBack }: { project: ProjectRef | null; onBack: () => void }) {
+  const [project, setProject] = useState<ProjectRef | null>(initial);
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -24,7 +29,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
-  const base = `/api/projects/${encodeURIComponent(project.id)}/sessions`;
+  const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
 
   function show(v: View) {
@@ -34,13 +39,14 @@ export default function Session({ project, onBack }: { project: { id: string; ti
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, state: "open" });
     setItems(xs);
-    fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
+    if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
-  const create = () => fetch(base, { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
+  const create = () => fetch(base ?? "/api/sessions", { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
 
   useEffect(() => {
     // Continue the Project's active Session if there is one, else start a new one.
+    if (!base) { create(); return; }
     fetch(base).then(json)
       .then((d: { sessions: Summary[] }) => {
         const active = d.sessions.find((x) => x.active);
@@ -48,7 +54,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
       })
       .catch((e) => setError(String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project.id]);
+  }, [initial?.id]);
 
   const upsert = (it: Item) =>
     setItems((xs) => (xs.some((x) => x.id === it.id) ? xs.map((x) => (x.id === it.id ? it : x)) : [...xs, it]));
@@ -63,6 +69,13 @@ export default function Session({ project, onBack }: { project: { id: string; ti
         { resume: [{ interruptId: card.id, status: "resolved", payload: { decision, reason: reason.trim() } }] },
         {
           onCustomEvent: ({ event }) => {
+            if (event.name === "change_set_applied") {
+              const p = (event.value as { project?: ProjectRef }).project;
+              if (p) {
+                setProject(p);
+                fetch(`/api/projects/${encodeURIComponent(p.id)}/sessions`).then(json).then((d) => setPast(d.sessions)).catch(() => {});
+              }
+            }
             if (event.name === "change_set_applied")
               upsert({ ...card, state: "applied", uncommitted: (event.value as { git_status: { files: GitFile[] } }).git_status.files });
             if (event.name === "change_set_rejected") upsert({ ...card, state: "rejected" });
@@ -136,14 +149,14 @@ export default function Session({ project, onBack }: { project: { id: string; ti
     <main className="session">
       <header>
         <button onClick={onBack}>← Projects</button>
-        <h1>{project.title}</h1>
-        <button onClick={create} disabled={busy}>New Session</button>
-        <select value="" onChange={(e) => e.target.value && reopen(e.target.value)}>
+        <h1>{project?.title ?? "New project"}</h1>
+        {project && <button onClick={create} disabled={busy}>New Session</button>}
+        {project && <select value="" onChange={(e) => e.target.value && reopen(e.target.value)}>
           <option value="">Past Sessions…</option>
           {past.map((x) => (
             <option key={x.id} value={x.id}>{x.created.slice(0, 10)} {x.title ?? "(empty)"}{x.active ? " (active)" : ""}</option>
           ))}
-        </select>
+        </select>}
       </header>
       {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
       <div className="chat">
@@ -192,7 +205,7 @@ export default function Session({ project, onBack }: { project: { id: string; ti
           send();
         }}
       >
-        <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : "Message the Lead"} rows={3} disabled={!!open || readOnly}
+        <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : project ? "Message the Lead" : "Describe the device you want to build"} rows={3} disabled={!!open || readOnly}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>
       </form>

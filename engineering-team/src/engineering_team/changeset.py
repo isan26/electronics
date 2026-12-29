@@ -20,7 +20,7 @@ STAGING = ".crew/staging"
 class ChangeSet:
     def __init__(self, ws: ProjectWorkspace):
         self.ws = ws
-        self.dir = ws.root / STAGING
+        self.dir = getattr(ws, "staging_dir", None) or ws.root / STAGING
         self.manifest = self.dir / "changeset.json"
 
     # -- staging --------------------------------------------------------------
@@ -38,6 +38,8 @@ class ChangeSet:
             raise PathRefused(f"{path!r} cannot be changed")
         if target.is_dir():
             raise PathRefused(f"{path!r} is a folder")
+        if rel == "AGENTS.md" and target.exists():
+            raise PathRefused("AGENTS.md is the user's Project Instructions and is used as-is")
         return rel, target
 
     def propose(self, path: str, content: str | None, delete: bool = False) -> str:
