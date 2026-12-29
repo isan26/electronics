@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from engineering_team.app import create_app
 from engineering_team.config import Settings
 from fake_cad import FakeCad
-from fake_kicad import FakeKiCad, FakeKiCadCli
+from fake_kicad import FakeFirmware, FakeKiCad, FakeKiCadCli
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def projects_root(tmp_path):
 
 @pytest.fixture
 def make_client(projects_root):
-    def _make(llm=None, memory_llm=None, llms=None, cad=None, kicad=None, kicad_cli=None):
+    def _make(llm=None, memory_llm=None, llms=None, cad=None, kicad=None, kicad_cli=None, firmware=None):
         """`llm` plays every agent not in `llms` (role -> LLM, e.g. {"Lead": ..., "QA": ...});
         `memory_llm` the Memory summariser (default: no change)."""
         from stub_llm import StubLLM
@@ -45,5 +45,6 @@ def make_client(projects_root):
         return TestClient(create_app(Settings(projects_root=projects_root, app_dir=app_dir), llm_factory=factory,
                                      cad=cad or FakeCad(available=False),
                                      kicad=kicad or FakeKiCad(available=False),
-                                     kicad_cli=kicad_cli or FakeKiCadCli(present=False)))
+                                     kicad_cli=kicad_cli or FakeKiCadCli(present=False),
+                                     firmware=firmware or FakeFirmware(pio=False, arduino=False)))
     return _make

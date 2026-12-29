@@ -2,6 +2,7 @@
 The fake tools are wrapped by the real StagedCadTool, so staging confinement is exercised."""
 from __future__ import annotations
 
+import json
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -11,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from engineering_team.cad import StagedCadTool
 from engineering_team.kicad import KICAD_NOT_AVAILABLE, KiCadCli
+from engineering_team.verify import Firmware
 
 
 class _ProjectArgs(BaseModel):
@@ -56,11 +58,24 @@ class FakeKiCad:
 class FakeKiCadCli(KiCadCli):
     """The real KiCadCli with a fake subprocess runner that writes an SVG."""
 
-    def __init__(self, present: bool = True, fail: bool = False):
+    def __init__(self, present: bool = True, fail: bool = False, erc_errors=(), drc_errors=()):
+        """`erc_errors` / `drc_errors`: violation descriptions the fake ERC / DRC reports."""
         self.calls: list[list[str]] = []
 
         def run(cmd, **kw):
             self.calls.append(cmd)
+            if cmd[2] in ("erc", "drc"):
+                errs = erc_errors if cmd[2] == "erc" else drc_errors
+                report = {"violations": [{"description": e, "severity": "error"} for e in errs]}
+                if cmd[2] == "erc":
+                    report = {"sheets": [report]}
+                Path(cmd[cmd.index("--output") + 1]).write_text(json.dumps(report))
+                return type("R", (), {"returncode": 5 if errs else 0, "stderr": ""})()
+            if cmd[2:4] == ["export", "gerbers"]:
+                out = Path(cmd[cmd.index("--output") + 1])
+                for layer in ("F_Cu", "B_Cu", "Edge_Cuts"):
+                    (out / f"{Path(cmd[-1]).stem}-{layer}.gbr").write_text("G04 fake*\n")
+                return type("R", (), {"returncode": 0, "stderr": ""})()
             if not fail:
                 out = Path(cmd[cmd.index("--output") + 1])
                 if cmd[1] == "sch":
@@ -71,3 +86,20 @@ class FakeKiCadCli(KiCadCli):
         super().__init__(path="/fake/kicad-cli" if present else None, run=run)
         if not present:
             self.binary = lambda: None
+
+
+class FakeFirmware(Firmware):
+    """The real Firmware toolchains with a fake compiler runner; never runs PlatformIO."""
+
+    def __init__(self, pio: bool = True, arduino: bool = True, fail: bool = False):
+        self.calls: list[list[str]] = []
+
+        def run(cmd, **kw):
+            self.calls.append(cmd)
+            if fail:
+                return type("R", (), {"returncode": 1, "stdout": "src/main.cpp:3:1: error: 'x' was not declared\n",
+                                      "stderr": ""})()
+            return type("R", (), {"returncode": 0, "stdout": "SUCCESS", "stderr": ""})()
+
+        super().__init__(pio="/fake/pio" if pio else None, arduino_cli="/fake/arduino-cli" if arduino else None,
+                         run=run, lookup=False)

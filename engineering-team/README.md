@@ -51,6 +51,14 @@ without KiCad tools. Staged `.kicad_sch` / `.kicad_pcb` files show SVG previews 
 rendered with `kicad-cli` (set `KICAD_CLI` if it is not on PATH); without kicad-cli the card says
 the preview is unavailable.
 
+## Verification gate
+
+Before QA reviews a Change Set, the app checks it on a temp copy of the Project with the Change Set
+laid over it: kicad-cli ERC/DRC on changed schematics/PCBs (plus Gerbers into
+`.crew/staging/outputs/gerbers/`), and a firmware compile with PlatformIO (`platformio.ini`) or
+arduino-cli (`<dir>/<dir>.ino`; set the board in `sketch.yaml`). Set `PLATFORMIO` / `ARDUINO_CLI`
+if they are not on PATH. A missing tool shows as "not checked". Upload/flash/monitor commands are refused.
+
 ## Test
 
 ```sh

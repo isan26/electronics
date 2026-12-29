@@ -243,11 +243,12 @@ def kicad_note(out_dir) -> str:
             "pcb/<name>.kicad_sch and pcb/<name>.kicad_pcb relative to it. Paths outside it are refused.")
 
 
-def qa_task(changes: list[dict]) -> str:
+def qa_task(changes: list[dict], gate: str | None = None) -> str:
     listing = json.dumps([{k: c[k] for k in ("path", "action")} for c in changes])
     return ("Review the Change Set the Crew has just proposed. Staged files: " + listing +
             ". Read the current Project files as needed; the proposed diffs are:\n\n" +
-            "\n\n".join(f"{c['path']} ({c['action']}):\n{c.get('diff') or '(binary)'}" + _check(c) for c in changes))
+            "\n\n".join(f"{c['path']} ({c['action']}):\n{c.get('diff') or '(binary)'}" + _check(c) for c in changes) +
+            (f"\n\nDeterministic checks (kicad-cli ERC/DRC, firmware compile):\n{gate}" if gate else ""))
 
 
 def _check(c: dict) -> str:

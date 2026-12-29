@@ -20,6 +20,7 @@ from ag_ui.core import events as E
 from .agui_bridge import AguiTranslator
 from .cad import CadAdapter, FreeCADAdapter
 from .kicad import KiCadAdapter, KiCadCli
+from .verify import Firmware, Verifier, load_verification
 from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import LlmFactory, Session, default_llm_factory, make_session_flow, propose_memory
@@ -73,7 +74,8 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     yield from tr.interrupt(
         s.interrupt_id,
         f"Apply {len(changes)} file change(s) to the Project?",
-        metadata={"changes": changes, "choices": ["approved", "rejected"]},
+        metadata={"changes": changes, "verification": load_verification(cs.dir),
+                  "choices": ["approved", "rejected"]},
     )
 
 
@@ -104,18 +106,19 @@ def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
 
 def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None = None,
                cad: CadAdapter | None = None, kicad: CadAdapter | None = None,
-               kicad_cli: KiCadCli | None = None) -> FastAPI:
+               kicad_cli: KiCadCli | None = None, firmware: Firmware | None = None) -> FastAPI:
     settings = settings or load_settings()
     cad = cad if cad is not None else FreeCADAdapter()
     kicad = kicad if kicad is not None else KiCadAdapter()
     kicad_cli = kicad_cli or KiCadCli()
+    verifier = Verifier(kicad_cli, firmware or Firmware())
     llm_factory = llm_factory or default_llm_factory
     sessions: dict[str, Session] = {}
 
     def _build(rec: SessionRecord) -> Session:
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
-        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages, cad=cad, kicad=kicad)
+        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages, cad=cad, kicad=kicad, verifier=verifier)
         return Session(rec, flow, ws)
 
     def _session(session_id: str) -> Session:
@@ -134,7 +137,9 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     def _view(s: Session) -> dict:
         out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None}
         if s.interrupt_id and s.record.active:
-            out["pending_approval"] = {"id": s.interrupt_id, "changes": ChangeSet(s.ws).summary()}
+            cs = ChangeSet(s.ws)
+            out["pending_approval"] = {"id": s.interrupt_id, "changes": cs.summary(),
+                                       "verification": load_verification(cs.dir)}
         return out
     catalog = ProjectCatalog(settings.projects_root, settings.app_dir)
     app = FastAPI(title="Engineering Team")

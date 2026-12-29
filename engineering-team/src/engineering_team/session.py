@@ -165,7 +165,7 @@ def load_context(ws: ProjectWorkspace) -> str:
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
     transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
-    kicad: Any = None,
+    kicad: Any = None, verifier: Any = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -243,7 +243,12 @@ def make_session_flow(
                 reply = lead.kickoff(prompt).raw
                 changes = ChangeSet(ws).summary()
                 if changes:  # QA always runs last on a run that produced changes
-                    verdict = run_specialist("qa", qa_task(changes))
+                    gate = None
+                    if verifier is not None and not new_project:  # deterministic checks first
+                        from .verify import describe, run_verification
+                        cs = ChangeSet(ws)
+                        gate = describe(run_verification(verifier, ws.root, cs.dir, cs.entries()))
+                    verdict = run_specialist("qa", qa_task(changes, gate))
                     reply = f"{reply}\n\n{verdict}"
                 return reply
             finally:

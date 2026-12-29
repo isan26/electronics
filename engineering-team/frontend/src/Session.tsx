@@ -5,13 +5,14 @@ import StlViewer from "./StlViewer";
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string }
   | { kind: "tool"; id: string; name: string; args: string; done: boolean; agent?: string }
-  | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[] };
+  | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
   check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
-type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[] } | null };
+type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
+type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -42,7 +43,7 @@ export default function Session({ project: initial, onBack }: { project: Project
     setReadOnly(v.read_only);
     const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content }));
     if (v.pending_approval)
-      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, state: "open" });
+      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, state: "open" });
     setItems(xs);
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
@@ -122,8 +123,8 @@ export default function Session({ project: initial, onBack }: { project: Project
           onRunFinishedEvent: (p) => {
             if (p.outcome !== "interrupt") return;
             for (const i of p.interrupts) {
-              const md = (i.metadata ?? {}) as { changes?: Change[] };
-              upsert({ kind: "changes", id: i.id, message: i.message ?? "", changes: md.changes ?? [], state: "open" });
+              const md = (i.metadata ?? {}) as { changes?: Change[]; verification?: Verification | null };
+              upsert({ kind: "changes", id: i.id, message: i.message ?? "", changes: md.changes ?? [], verification: md.verification, state: "open" });
             }
           },
           onTextMessageContentEvent: ({ event }) =>
@@ -176,6 +177,16 @@ export default function Session({ project: initial, onBack }: { project: Project
           it.kind === "changes" ? (
             <div key={it.id} className="changeset">
               <h3>Change Set — {it.state === "open" ? it.message : it.state}</h3>
+              {it.verification && it.verification.checks.length > 0 && (
+                <div className={it.verification.ok ? "verdict ok" : "verdict fail"}>
+                  <strong>Verification: {it.verification.ok ? "pass" : "FAIL"}</strong>
+                  <ul>{it.verification.checks.map((c) => (
+                    <li key={c.name} className={`check ${c.status === "pass" ? "ok" : c.status === "fail" ? "fail" : "skip"}`}>
+                      {c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "–"} {c.name}
+                      {c.messages.length > 0 && <ul>{c.messages.map((m, n) => <li key={n}>{m}</li>)}</ul>}
+                    </li>))}</ul>
+                </div>
+              )}
               {it.changes.map((c) => (
                 <details key={c.path} open={it.state === "open"}>
                   <summary>{c.action} {c.path}
