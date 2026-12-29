@@ -64,7 +64,7 @@ def test_domino_stand_scaffold_and_question_then_unrelated_message(projects_root
     assert saw.index("UNANSWERED") < saw.index("where are the 3d model files?")
     # The Lead's instructions carry the rules too.
     for rule in ("do not take it as permission to go ahead", "use your defaults",
-                 "check Memory, the Project Instructions", "to Research instead of asking"):
+                 "the Workshop Profile, Memory, the Project Instructions", "to Research instead of asking"):
         assert rule in saw
     # Re-raised: it stays open; nothing was answered, so Memory got no answers.
     assert custom(ev2, "questions")[0]["questions"][0]["text"] == BED["question"]

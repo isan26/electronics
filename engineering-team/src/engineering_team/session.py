@@ -373,40 +373,81 @@ def load_qa_report(staging: Path) -> str | None:
 
 # -- memory summariser -------------------------------------------------------
 
-MEMORY_PROMPT = """You keep the Memory of an electronics Project: a short markdown file of
-lasting decisions, facts and preferences (not a transcript). Given the current Memory and the
-latest exchange, decide whether Memory should change. If not, reply exactly NO_CHANGE.
-Otherwise reply with the complete new Memory file between <memory> and </memory>.
-When the Crew had asked the user Questions about the Project and the user's message answers them
-(or accepts the suggested defaults), record those answers as lasting Project facts."""
+MEMORY_PROMPT = """You keep two short markdown files of lasting facts (not transcripts):
+- Memory: decisions, facts and preferences about THIS electronics Project.
+- Workshop Profile: facts about the user's workshop that hold for every Project: equipment,
+  3D printers and their bed sizes, nozzles, tools, stock boards and parts, filament, standing
+  preferences (units, assembly style). Anything that would still be true in the user's next Project.
+Given both files and the latest exchange, decide whether either should change.
+Route each fact by kind: a workshop fact goes to the Workshop Profile and NOT to Memory; a fact about
+this Project goes to Memory. This holds for answers to the Crew's Questions (e.g. the printer's bed
+size is a workshop fact) and for facts the user mentions in passing (e.g. "I just got a P1S",
+"my bed is actually 256 mm").
+Keep one line per fact: when a new fact contradicts or updates a line, replace that line instead of
+adding a second one; keep the Workshop Profile's headings and every unrelated line as they are.
+Reply exactly NO_CHANGE if neither file should change. Otherwise reply with only the file(s) that
+change, each complete, in this format:
+<memory>
+complete new Memory file
+</memory>
+<workshop>
+complete new Workshop Profile file
+</workshop>"""
 
-_MEMORY_RE = re.compile(r"<memory>(.*?)</memory>", re.S)
+MEMORY = ".crew/memory.md"
+_BLOCK_RE = {tag: re.compile(rf"<{tag}>(.*?)</{tag}>", re.S) for tag in ("memory", "workshop")}
+
+
+def _current(ws: ProjectWorkspace, cs: ChangeSet, path: str, on_disk: str | None) -> str:
+    """The file as this reply leaves it: its staged content if the Crew already staged it."""
+    if cs.entries().get(path) in ("add", "change"):
+        try:
+            return (cs.files_dir / path).read_text(encoding="utf-8")
+        except OSError:
+            pass
+    return on_disk or ""
+
+
+def parse_memory_reply(out: str) -> dict[str, str]:
+    """{'memory'|'workshop': new content} for each well-formed block; anything else is no change."""
+    found = {}
+    for tag, rx in _BLOCK_RE.items():
+        blocks = rx.findall(out)
+        if len(blocks) == 1 and blocks[0].strip():  # missing, repeated or empty -> leave the file alone
+            found[tag] = blocks[0].strip() + "\n"
+    return found
 
 
 def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, reply: str,
                    answered: list[dict] | None = None) -> bool:
-    """Ask the summariser for a Memory update; stage it in the Change Set. True if staged.
+    """The Memory-update pass: one summariser call proposes updates to Memory and to the
+    Workshop Profile, staged in the Change Set. True if anything was staged.
     `answered` are the Questions the user's message closed (see questions.close_questions)."""
-    current = ws.read_optional(".crew/memory.md") or ""
+    cs = ChangeSet(ws)
+    current = _current(ws, cs, MEMORY, ws.read_optional(MEMORY))
+    profile = _current(ws, cs, WORKSHOP_PATH, read_workshop_profile(ws.app_dir)) if ws.app_dir else None
     asked = ""
     if answered:
         asked = ("Questions the Crew asked, which the user's message answers:\n" + "\n".join(
             f"{q['number']}. {q['text']} (asked by {q['asked_by']}"
             + (f"; suggested default: {q['default']}" if q.get("default") else "") + ")" for q in answered)
             + f"\nThe user's answer: {answered[0]['answer']}\n\n")
+    shown_profile = ("" if profile is None else
+                     f"Current Workshop Profile:\n{profile.strip() or '(empty)'}\n\n")
     out = llm_factory("Memory").call([
         {"role": "system", "content": MEMORY_PROMPT},
-        {"role": "user", "content": f"Current Memory:\n{current or '(empty)'}\n\n"
+        {"role": "user", "content": f"Current Memory:\n{current or '(empty)'}\n\n{shown_profile}"
                                     f"{asked}User: {user}\n\nCrew: {reply}"},
     ])
-    m = _MEMORY_RE.search(out if isinstance(out, str) else str(out))
-    if not m:
-        return False
-    new = m.group(1).strip() + "\n"
-    if new.strip() == current.strip():
-        return False
-    ChangeSet(ws).propose(".crew/memory.md", new)
-    return True
+    new = parse_memory_reply(out if isinstance(out, str) else str(out))
+    staged = False
+    if "memory" in new and new["memory"].strip() != current.strip():
+        cs.propose(MEMORY, new["memory"])
+        staged = True
+    if profile is not None and "workshop" in new and new["workshop"].strip() != profile.strip():
+        cs.propose(WORKSHOP_PATH, new["workshop"])
+        staged = True
+    return staged
 
 
 class Session:

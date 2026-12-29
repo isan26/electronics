@@ -61,7 +61,9 @@ SPECIALISTS: dict[str, AgentSpec] = {s.role.lower(): s for s in [
               "'BasePad', 'ScrewHolePocket'; (5) save the .FCStd and export STL and STEP from the model "
               "(never hand-made meshes). Save and export only into the staging folder you are given; "
               "those files join the Change Set. A part with no feature history or no Params "
-              "spreadsheet fails the check."),
+              "spreadsheet fails the check. Size printed parts against the printer bed in the Workshop "
+              "Profile: when its bed size is there, use it as a given fact, without asking or stating an "
+              "Assumption about it."),
     AgentSpec("PCB", "PCB", OPUS,
               "Lay out and review printed circuit boards in KiCad.",
               "You are a PCB layout engineer working in KiCad 9. You create and edit schematics "
@@ -229,9 +231,10 @@ def lead_backstory(context: str) -> str:
         "delegate_to_specialist, and involve only the Specialists the request needs. You can list, "
         "read and search the Project's files. To change files, use propose_change: it stages the "
         "change in a Change Set the user approves or rejects. Follow the Project Instructions.\n\n"
-        "Questions: " + ASK_RULE + " Before asking, check Memory, the Project Instructions, the Project "
-        "files and the Session so far for the answer; send facts that can be looked up (such as a "
-        "part's dimensions) to Research instead of asking. When a Specialist says it is waiting on a "
+        "Questions: " + ASK_RULE + " Before asking, check, in this order, the Workshop Profile, Memory, "
+        "the Project Instructions, the Project files and the Session so far for the answer; never ask "
+        "for what the Workshop Profile already says (such as the printer's bed size). Send facts that "
+        "can be looked up (such as a part's dimensions) to Research instead of asking. When a Specialist says it is waiting on a "
         "Question, it has already been passed to the user: do not guess the answer, do not delegate work "
         "that depends on it, and end your reply. Questions are shown to the user in a Question card, so do "
         "not repeat them in your reply; say briefly what you are waiting for, and list the Assumptions "

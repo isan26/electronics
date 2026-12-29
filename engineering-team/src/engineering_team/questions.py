@@ -22,7 +22,7 @@ NAME = "raise_question"
 ASK_RULE = (
     "Ask versus assume: when a fact that decides whether the work fits, works or is safe is "
     "missing (e.g. the printer's bed size against the part's size, the supply voltage, the target "
-    "board) and it is not in the Project files, Memory or the conversation, do not guess: call "
+    "board) and it is not in the Workshop Profile, the Project files, Memory or the conversation, do not guess: call "
     "raise_question, with a suggested default when there is a sensible one. Fill smaller gaps "
     "yourself with a stated Assumption, and list your Assumptions in your answer."
 )

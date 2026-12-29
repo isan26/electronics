@@ -58,8 +58,13 @@ every Project (printers and bed sizes, tools, stock boards and parts, filament, 
 git-ignored; on first start the app copies the tracked template `workshop.example.md` to it (never
 overwriting). Its contents are given to the Lead and every Specialist, read fresh each run, so edits in
 your own editor are picked up. The Crew may change it only through a Change Set you approve (shown as
-`@engineering-team/workshop.md`); it is the one Engineering Team file a Change Set may touch. The
-**Workshop Profile** link in the project picker shows it read-only.
+`@engineering-team/workshop.md`); it is the one Engineering Team file a Change Set may touch. After
+each reply, the same pass that proposes Memory updates also proposes Workshop Profile updates: workshop
+facts (answers to the Crew's Questions about your equipment, or things you mention in passing such as
+"I just got a P1S") go to the profile, not Memory, and a contradicting fact replaces the old line. If
+nothing else was staged, the profile update comes as a Change Set of its own. The Lead checks the
+profile first before asking you anything. The **Workshop Profile** link in the project picker shows it
+read-only.
 
 Per Project, in `<Project>/.crew/`:
 
