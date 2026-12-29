@@ -4,10 +4,14 @@
 
 **Blocked by:** 01 (Walking skeleton and project picker)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Opening a card starts a Session bound to that Project
-- [ ] A message streams AG-UI events back: text chunks, tool-call start and end, and run finished
-- [ ] The Project context files are loaded into the run when they exist, and missing ones are skipped without errors
-- [ ] Reading and listing work inside the Project; outside paths, symlink escapes, `.git/` and the Engineering Team folder are refused by the hook
-- [ ] API tests use the stub LLM to script tool calls and check the streamed events and the refused tool calls
+- [x] Opening a card starts a Session bound to that Project
+- [x] A message streams AG-UI events back: text chunks, tool-call start and end, and run finished
+- [x] The Project context files are loaded into the run when they exist, and missing ones are skipped without errors
+- [x] Reading and listing work inside the Project; outside paths, symlink escapes, `.git/` and the Engineering Team folder are refused by the hook
+- [x] API tests use the stub LLM to script tool calls and check the streamed events and the refused tool calls
+
+## Comments
+
+Implemented in `engineering-team/`: `workspace.py` (Project Workspace: resolve/list/read/search, refuses outside paths, symlink escapes, `.git/`, the Engineering Team folder), `session.py` (conversational `SessionFlow` routing every turn to the Lead with `list_files`/`read_file`/`search_files`; context files reloaded each turn, missing skipped; a global before-tool-call hook refuses disallowed `path` args per Lead agent), `agui_bridge.py` (copied from the build-chat-frontend skill), and routes `POST /api/projects/{id}/sessions`, `GET /api/sessions/{id}`, `POST /api/agent` (AG-UI SSE, threadId = Session id, 409 on a busy Session). Sessions are in memory for now (persistence is a later ticket). Lead model defaults to `anthropic/claude-opus-5-6`, override with `ENGINEERING_TEAM_LEAD_MODEL`. Frontend: `Session.tsx` on `@ag-ui/client` `HttpAgent`. Tests: `tests/test_session_chat.py` (7, stub LLM).

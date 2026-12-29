@@ -1,0 +1,175 @@
+"""Session Flow: a conversational CrewAI Flow bound to one Project.
+
+For this slice the Flow runs only the Lead, with read-only tools. A global
+before-tool-call hook refuses any path the Project Workspace does not allow.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import uuid
+from collections.abc import Callable
+from typing import Any
+
+from crewai import LLM, Agent, BaseLLM
+from crewai.flow import ConversationConfig, ConversationState, Flow, listen
+from crewai.hooks import register_before_tool_call_hook
+from crewai.hooks.tool_hooks import ToolCallHookContext
+from crewai.tools import BaseTool
+from pydantic import BaseModel, Field, PrivateAttr
+
+from .workspace import PathRefused, ProjectWorkspace
+
+CONTEXT_FILES = [
+    ("Project Instructions (AGENTS.md)", "AGENTS.md"),
+    ("Glossary (GLOSSARY.md)", "GLOSSARY.md"),
+    ("README (README.md)", "README.md"),
+    ("Memory (.crew/memory.md)", ".crew/memory.md"),
+]
+
+LlmFactory = Callable[[str], BaseLLM]
+
+
+def default_llm_factory(role: str) -> BaseLLM:
+    model = os.environ.get("ENGINEERING_TEAM_LEAD_MODEL", "anthropic/claude-opus-5-6")
+    return LLM(model=model, stream=True)
+
+
+# -- tools ------------------------------------------------------------------
+
+class _PathArgs(BaseModel):
+    path: str = Field(".", description="Path relative to the Project root")
+
+
+class _SearchArgs(BaseModel):
+    query: str = Field(..., description="Text to search for (case-insensitive)")
+    path: str = Field(".", description="Folder or file to search, relative to the Project root")
+
+
+class _WorkspaceTool(BaseTool):
+    _ws: ProjectWorkspace = PrivateAttr()
+
+    def __init__(self, ws: ProjectWorkspace, **kw: Any):
+        super().__init__(**kw)
+        self._ws = ws
+
+    def _guard(self, fn: Callable[[], Any]) -> str:
+        try:
+            out = fn()
+        except PathRefused as e:
+            return f"Refused: {e}"
+        return "\n".join(out) if isinstance(out, list) else str(out)
+
+
+class ListFiles(_WorkspaceTool):
+    name: str = "list_files"
+    description: str = "List the files and folders in a folder of the Project."
+    args_schema: type[BaseModel] = _PathArgs
+
+    def _run(self, path: str = ".") -> str:
+        return self._guard(lambda: self._ws.list(path) or "(empty)")
+
+
+class ReadFile(_WorkspaceTool):
+    name: str = "read_file"
+    description: str = "Read a text file of the Project."
+    args_schema: type[BaseModel] = _PathArgs
+
+    def _run(self, path: str = ".") -> str:
+        return self._guard(lambda: self._ws.read(path))
+
+
+class SearchFiles(_WorkspaceTool):
+    name: str = "search_files"
+    description: str = "Search the Project's text files for a string; returns path:line: text."
+    args_schema: type[BaseModel] = _SearchArgs
+
+    def _run(self, query: str, path: str = ".") -> str:
+        return self._guard(lambda: self._ws.search(query, path) or "(no matches)")
+
+
+def read_tools(ws: ProjectWorkspace) -> list[BaseTool]:
+    return [ListFiles(ws), ReadFile(ws), SearchFiles(ws)]
+
+
+# -- path guard hook ----------------------------------------------------------
+
+_agent_workspaces: dict[str, ProjectWorkspace] = {}
+_hook_lock = threading.Lock()
+_hook_installed = False
+
+
+def _path_guard(ctx: ToolCallHookContext) -> bool | None:
+    agent_id = str(getattr(ctx.agent, "id", ""))
+    ws = _agent_workspaces.get(agent_id)
+    if ws is None:
+        return None  # not one of ours
+    path = (ctx.tool_input or {}).get("path", ".")
+    if not isinstance(path, str) or not ws.allowed(path):
+        return False
+    return None
+
+
+def install_path_guard() -> None:
+    global _hook_installed
+    with _hook_lock:
+        if not _hook_installed:
+            register_before_tool_call_hook(_path_guard)
+            _hook_installed = True
+
+
+# -- the flow -----------------------------------------------------------------
+
+def load_context(ws: ProjectWorkspace) -> str:
+    parts = []
+    for title, rel in CONTEXT_FILES:
+        text = ws.read_optional(rel)
+        if text is not None:
+            parts.append(f"## {title}\n\n{text.strip()}")
+    return "\n\n".join(parts) or "(This Project has no context files yet.)"
+
+
+def make_session_flow(ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory) -> Flow:
+    install_path_guard()
+
+    @ConversationConfig(system_prompt="", trace_scope="turn")
+    class SessionFlow(Flow[ConversationState]):
+        def route_turn(self, context):
+            return "LEAD"
+
+        @listen("LEAD")
+        def run_lead(self) -> str:
+            """Every message goes to the Lead."""
+            context = load_context(ws)  # loaded at the start of every run
+            lead = Agent(
+                role="Lead",
+                goal=f"Help the user with the electronics Project '{project_title}'.",
+                backstory=(
+                    "You lead an engineering Crew. You can only read the Project: list, read "
+                    "and search its files. Follow the Project Instructions.\n\n" + context
+                ),
+                tools=read_tools(ws),
+                llm=llm_factory("Lead"),
+                max_iter=15,
+            )
+            _agent_workspaces[str(lead.id)] = ws
+            try:
+                history = "\n".join(
+                    f"{m.role}: {m.content}" for m in self.state.messages[:-1]
+                )
+                prompt = self.state.current_user_message or ""
+                if history:
+                    prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
+                return lead.kickoff(prompt).raw
+            finally:
+                _agent_workspaces.pop(str(lead.id), None)
+
+    return SessionFlow()
+
+
+class Session:
+    def __init__(self, project_id: str, flow: Flow):
+        self.id = uuid.uuid4().hex
+        self.project_id = project_id
+        self.flow = flow
+        self.lock = threading.Lock()

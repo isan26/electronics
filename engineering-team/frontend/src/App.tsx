@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Session from "./Session";
 
 type Project = { id: string; title: string; description: string; last_session: string | null };
 type Page = {
@@ -14,6 +15,7 @@ export default function App() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [open, setOpen] = useState<Project | null>(null);
 
   useEffect(() => {
     fetch(`/api/projects?page=${page}`)
@@ -22,6 +24,7 @@ export default function App() {
       .catch((e) => setError(String(e)));
   }, [page]);
 
+  if (open) return <Session project={open} onBack={() => setOpen(null)} />;
   if (error) return <p className="error">Could not load Projects: {error}</p>;
   if (!data) return <p>Loading…</p>;
 
@@ -35,7 +38,7 @@ export default function App() {
           </button>
         )}
         {data.projects.map((p) => (
-          <button className="card" key={p.id}>
+          <button className="card" key={p.id} onClick={() => setOpen(p)}>
             <h2>{p.title}</h2>
             <p>{p.description}</p>
             <small>{p.last_session ? `Last session: ${p.last_session}` : "\u00a0"}</small>

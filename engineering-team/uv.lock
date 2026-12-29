@@ -10,6 +10,18 @@ resolution-markers = [
 ]
 
 [[package]]
+name = "ag-ui-protocol"
+version = "1.0.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/53/40/4a8d09d178baa28d9eace9c8664bcd5391660d818fd493986420c93b8a9d/ag_ui_protocol-1.0.1.tar.gz", hash = "sha256:87ec16b102e5e1e00d5c995c6bf4d2e6b4a48ddddab1e279f9d45f2759b99912", size = 30800, upload-time = "2026-12-28T19:05:25.001Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/42/ff/7840dc1045a67f6fb8530ecce99882ec78f00e0700cb37dabd7ca4117b7c/ag_ui_protocol-1.0.1-py3-none-any.whl", hash = "sha256:aa265313a9f2ea2a94ca781a9cfaffca350d504d7185f76506aa55196d7e1fac", size = 36888, upload-time = "2026-12-28T19:05:24.037Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.6"
 source = { registry = "https://pypi.org/simple" }
@@ -521,6 +533,7 @@ name = "engineering-team"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "ag-ui-protocol" },
     { name = "crewai", extra = ["anthropic", "tools"] },
     { name = "fastapi", version = "0.162.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "fastapi", version = "0.170.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
@@ -537,6 +550,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "ag-ui-protocol", specifier = ">=1.0" },
     { name = "crewai", extras = ["tools", "anthropic"], specifier = ">=1.15.56,<1.16" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "python-dotenv", specifier = ">=1.0" },
