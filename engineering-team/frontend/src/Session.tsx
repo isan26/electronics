@@ -3,10 +3,10 @@ import { HttpAgent } from "@ag-ui/client";
 import StlViewer from "./StlViewer";
 import Markdown from "./Markdown";
 import ThemeMenu from "./ThemeMenu";
+import CrewPanel, { crewReducer, emptyCrew, type CrewState } from "./CrewPanel";
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string }
-  | { kind: "tool"; id: string; name: string; args: string; done: boolean; agent?: string }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
@@ -25,9 +25,7 @@ export default function Session({ project: initial, onBack }: { project: Project
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
-  const [steps, setSteps] = useState<string[]>([]); // active agents, innermost last
-  const stepsRef = useRef<string[]>([]);
-  const setActive = (xs: string[]) => { stepsRef.current = xs; setSteps(xs); };
+  const [crew, setCrew] = useState<CrewState>(emptyCrew); // the current reply's Crew panel (live only)
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -47,6 +45,7 @@ export default function Session({ project: initial, onBack }: { project: Project
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, state: "open" });
     setItems(xs);
+    setCrew(emptyCrew);
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
@@ -104,7 +103,6 @@ export default function Session({ project: initial, onBack }: { project: Project
       setError(String(e));
     } finally {
       setBusy(false);
-      setActive([]);
     }
   }
 
@@ -116,6 +114,7 @@ export default function Session({ project: initial, onBack }: { project: Project
     setInput("");
     setError(null);
     setBusy(true);
+    setCrew({ ...emptyCrew, lead: "working" });
     upsert({ kind: "user", id, text });
     agent.addMessage({ id, role: "user", content: text });
     try {
@@ -135,18 +134,7 @@ export default function Session({ project: initial, onBack }: { project: Project
                 ? xs.map((x) => (x.id === event.messageId && x.kind === "assistant" ? { ...x, text: x.text + event.delta } : x))
                 : [...xs, { kind: "assistant", id: event.messageId, text: event.delta }],
             ),
-          onStepStartedEvent: ({ event }) => setActive([...stepsRef.current, event.stepName]),
-          onStepFinishedEvent: ({ event }) => {
-            const xs = [...stepsRef.current];
-            const i = xs.lastIndexOf(event.stepName);
-            if (i >= 0) xs.splice(i, 1);
-            setActive(xs);
-          },
-          onToolCallEndEvent: ({ event, toolCallName, toolCallArgs }) =>
-            upsert({ kind: "tool", id: event.toolCallId, name: toolCallName, args: JSON.stringify(toolCallArgs), done: false,
-                     agent: stepsRef.current[stepsRef.current.length - 1] }),
-          onToolCallResultEvent: ({ event }) =>
-            setItems((xs) => xs.map((x) => (x.kind === "tool" && x.id === event.toolCallId ? { ...x, done: true } : x))),
+          onCustomEvent: ({ event }) => setCrew((c) => crewReducer(c, event)),
           onRunErrorEvent: ({ event }) => setError(event.message),
         },
       );
@@ -154,7 +142,8 @@ export default function Session({ project: initial, onBack }: { project: Project
       setError(String(e));
     } finally {
       setBusy(false);
-      setActive([]);
+      setCrew((c) => ({ ...c, lead: "done",
+        assignments: c.assignments.map((a) => (a.status === "working" ? { ...a, status: "error" } : a)) }));
     }
   }
 
@@ -175,6 +164,8 @@ export default function Session({ project: initial, onBack }: { project: Project
       {cad && !cad.available && <p className="banner">{cad.message}</p>}
       {kicad && !kicad.available && <p className="banner">{kicad.message}</p>}
       {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
+      <div className="session-body">
+      <div className="conversation">
       <div className="chat">
         {items.map((it) =>
           it.kind === "changes" ? (
@@ -219,17 +210,12 @@ export default function Session({ project: initial, onBack }: { project: Project
                 </div>
               )}
             </article>
-          ) : it.kind === "tool" ? (
-            <div key={it.id} className="tool">
-              {it.done ? "✓" : "…"} {it.agent && <b>{it.agent}:</b>} {it.name} {it.args}
-            </div>
           ) : (
             <div key={it.id} className={`msg ${it.kind}`}>
               {it.kind === "assistant" ? <Markdown text={it.text} /> : it.text}
             </div>
           ),
         )}
-        {busy && <div className="tool active-agent" aria-busy="true">{steps[steps.length - 1] ?? "Lead"} is working…</div>}
         {error && <p className="error">{error}</p>}
       </div>
       <form
@@ -242,6 +228,9 @@ export default function Session({ project: initial, onBack }: { project: Project
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
         <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>
       </form>
+      </div>
+      <CrewPanel crew={crew} />
+      </div>
     </main>
   );
 }

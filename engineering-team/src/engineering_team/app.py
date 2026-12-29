@@ -18,6 +18,7 @@ from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
 from .agui_bridge import AguiTranslator
+from .assignments import AssignmentTracker
 from .cad import CadAdapter, FreeCADAdapter
 from .kicad import KiCadAdapter, KiCadCli
 from .verify import Firmware, Verifier, load_verification
@@ -43,13 +44,16 @@ def _sse(events: Iterator[Any], accept: str | None) -> StreamingResponse:
 
 def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFactory) -> Iterator[Any]:
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
+    track = AssignmentTracker(tr)
     yield from tr.start()
     try:
         stream = s.flow.stream_turn(text, session_id=thread_id)
         for frame in stream:
-            yield from tr.frame(frame)
+            yield from track.frame(frame)
         reply = stream.result
+        yield from track.close("error")  # none should be left open by now
     except Exception as exc:
+        yield from track.close("error")
         ChangeSet(s.ws).clear()
         s.record.save()
         s.record.append("user", text)

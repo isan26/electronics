@@ -31,7 +31,9 @@ Frontend development: `cd frontend && npm run dev` (proxies `/api` to the runnin
 ## How it works
 
 Pick a Project (any folder next to `engineering-team/`, titled from the root README index), or
-**Create new project**, and chat with the Lead in a Session. The Lead delegates to Specialists:
+**Create new project**, and chat with the Lead in a Session. The Crew panel beside the chat shows
+who is working on the current reply and, for each Assignment, the task the Lead handed over, the
+Specialist's tool calls and its answer. The Lead delegates to Specialists:
 
 | Specialist | Does |
 | --- | --- |
