@@ -108,6 +108,8 @@ class ChangeSet:
                 item["check"] = check_parametric(self.dir / "files" / rel)
             if action != "delete" and rel.lower().endswith(".stl"):
                 item["preview"] = "stl"
+            if action != "delete" and rel.lower().endswith((".kicad_sch", ".kicad_pcb")):
+                item["preview"] = "kicad"
             out.append(item)
         return out
 

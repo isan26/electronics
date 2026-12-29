@@ -27,7 +27,7 @@ from pydantic import BaseModel, PrivateAttr, create_model
 RPC_PORT = 9875  # the add-on's XML-RPC port; freecad-mcp does not let it be changed
 NOT_CONNECTED = "FreeCAD not connected"
 CODE_TOOLS = {"execute_code", "execute_code_async", "execute_code_headless"}
-_PATHLIKE = re.compile(r"^(/|~|\.\.?/|[A-Za-z]:[\\/])|\.(fcstd|stl|step|stp|brep|iges|igs|obj|dxf|svg|py)$", re.I)
+_PATHLIKE = re.compile(r"^(/|~|\.\.?/|[A-Za-z]:[\\/])|\.(fcstd|stl|step|stp|brep|iges|igs|obj|dxf|svg|py|kicad_sch|kicad_pcb|kicad_pro|kicad_sym|kicad_mod|kicad_dru|net|gbr|drl|pdf|csv|dsn|ses|zip)$", re.I)
 
 
 class CadAdapter(Protocol):

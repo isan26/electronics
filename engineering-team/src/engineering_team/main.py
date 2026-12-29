@@ -8,12 +8,14 @@ import uvicorn
 
 from .app import create_app
 from .cad import FreeCADAdapter
+from .kicad import KiCadAdapter
 from .config import load_settings
 
 
 def main() -> None:
     settings = load_settings()
     print(FreeCADAdapter().status()["message"])  # startup check; the UI shows a banner too
+    print(KiCadAdapter().status()["message"])
     url = f"http://{settings.host}:{settings.port}/"
     threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     uvicorn.run(create_app(settings), host=settings.host, port=settings.port)

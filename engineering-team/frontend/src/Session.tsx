@@ -8,7 +8,7 @@ type Item =
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[] };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
-  check?: { ok: boolean; problems: string[] }; preview?: "stl" };
+  check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[] } | null };
@@ -31,6 +31,7 @@ export default function Session({ project: initial, onBack }: { project: Project
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
   const [cad, setCad] = useState<{ available: boolean; message: string } | null>(null);
+  const [kicad, setKicad] = useState<{ available: boolean; message: string } | null>(null);
   const sessionId = agentRef.current?.threadId;
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
   const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
@@ -50,6 +51,7 @@ export default function Session({ project: initial, onBack }: { project: Project
 
   useEffect(() => {
     fetch("/api/cad/status").then(json).then(setCad).catch(() => {});
+    fetch("/api/kicad/status").then(json).then(setKicad).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -167,6 +169,7 @@ export default function Session({ project: initial, onBack }: { project: Project
         </select>}
       </header>
       {cad && !cad.available && <p className="banner">{cad.message}</p>}
+      {kicad && !kicad.available && <p className="banner">{kicad.message}</p>}
       {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
       <div className="chat">
         {items.map((it) =>
@@ -181,6 +184,8 @@ export default function Session({ project: initial, onBack }: { project: Project
                   </summary>
                   {c.preview === "stl" && it.state === "open" && sessionId &&
                     <StlViewer url={`/api/sessions/${sessionId}/staged/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
+                  {c.preview === "kicad" && it.state === "open" && sessionId &&
+                    <KicadPreview url={`/api/sessions/${sessionId}/preview/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
                   {c.diff !== null ? <pre className="diff">{c.diff.split("\n").map((l, n) => (
                     <span key={n} className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : ""}>{l}{"\n"}</span>
                   ))}</pre> : <p>(binary file, no text diff)</p>}
@@ -225,4 +230,16 @@ export default function Session({ project: initial, onBack }: { project: Project
       </form>
     </main>
   );
+}
+
+// A schematic or PCB image rendered by kicad-cli; says why when it can't be shown.
+function KicadPreview({ url }: { url: string }) {
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setError(null);
+    fetch(url, { method: "GET" }).then(async (r) => {
+      if (!r.ok) setError((await r.json().catch(() => ({}))).detail ?? "Preview unavailable.");
+    }).catch(() => setError("Preview unavailable."));
+  }, [url]);
+  return error ? <p className="preview-missing">{error}</p> : <img className="kicad-preview" src={url} alt="KiCad preview" />;
 }

@@ -62,8 +62,10 @@ SPECIALISTS: dict[str, AgentSpec] = {s.role.lower(): s for s in [
               "spreadsheet fails the check."),
     AgentSpec("PCB", "PCB", OPUS,
               "Lay out and review printed circuit boards in KiCad.",
-              "You are a PCB layout engineer. You care about footprints, clearances, routing and "
-              "manufacturability."),
+              "You are a PCB layout engineer working in KiCad 9. You create and edit schematics "
+              "(.kicad_sch) and PCB layouts (.kicad_pcb) with the KiCad tools, and care about footprints, "
+              "clearances, routing and manufacturability. Save KiCad files only into the staging folder "
+              "you are given; those files join the Change Set with preview images."),
     AgentSpec("QA", "QA", SONNET,
               "Check the Crew's proposed changes before they reach the user.",
               "You are the QA engineer. You review every file in the Change Set for mistakes and "
@@ -233,6 +235,12 @@ def cad_note(out_dir) -> str:
     return (f"FreeCAD is connected. The staging folder is {out_dir}; it mirrors the Project root, so "
             "save parts as e.g. mechanical/<part>.FCStd, mechanical/<part>.stl and mechanical/<part>.step "
             "relative to it (Python code already runs there). Paths outside it are refused.")
+
+
+def kicad_note(out_dir) -> str:
+    return (f"KiCad is available. The staging folder is {out_dir}; it mirrors the Project root and is the "
+            "KiCad server's working folder, so create and save projects as e.g. pcb/<name>.kicad_pro, "
+            "pcb/<name>.kicad_sch and pcb/<name>.kicad_pcb relative to it. Paths outside it are refused.")
 
 
 def qa_task(changes: list[dict]) -> str:

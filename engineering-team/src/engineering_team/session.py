@@ -45,7 +45,7 @@ LlmFactory = Callable[[str], BaseLLM]
 
 
 from .crew import (  # noqa: E402
-    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, cad_note, default_llm_factory, lead_backstory,
+    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, cad_note, kicad_note, default_llm_factory, lead_backstory,
     model_for, qa_task, specialist_agent,
 )
 
@@ -165,6 +165,7 @@ def load_context(ws: ProjectWorkspace) -> str:
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
     transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
+    kicad: Any = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -200,14 +201,17 @@ def make_session_flow(
 
             def run_specialist(key: str, task: str) -> str:
                 llm = llm_factory(SPECIALISTS[key].role)
-                if key == "mechanical":
-                    status = cad.status() if cad is not None else {"available": False, "message": NOT_CONNECTED}
+                adapter, tool_name, note = {"mechanical": (cad, "FreeCAD", cad_note),
+                                            "pcb": (kicad, "KiCad", kicad_note)}.get(key, (None, None, None))
+                if tool_name:
+                    status = (adapter.status() if adapter is not None else
+                              {"available": False, "message": f"{tool_name} not available"})
                     if not status["available"]:
-                        task = f"{status['message']} You cannot use FreeCAD in this run; say so.\n\n{task}"
+                        task = f"{status['message']} You cannot use {tool_name} in this run; say so.\n\n{task}"
                     else:
                         out_dir = ChangeSet(ws).files_dir
-                        with cad.tools(out_dir) as cad_tools:
-                            task = cad_note(out_dir) + "\n\n" + task
+                        with adapter.tools(out_dir) as cad_tools:
+                            task = note(out_dir) + "\n\n" + task
                             agent = register(specialist_agent(key, tools_for(key) + list(cad_tools), llm, context))
                             return agent.kickoff(task).raw
                 agent = register(specialist_agent(key, tools_for(key), llm, context))

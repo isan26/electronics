@@ -33,6 +33,24 @@ the Change Set; STL files preview in a 3D viewer. Each `.FCStd` is checked for b
 Model (a PartDesign Body, sketches with Pad/Pocket features, a `Params` spreadsheet); a failing part
 is marked in the Change Set card and reported to QA.
 
+## KiCad (schematics and PCBs)
+
+The PCB Specialist drives KiCad 9 through [mixelpixx/KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server).
+Install KiCad 9 (with its Python module `pcbnew`; on Linux set
+`PYTHONPATH=/usr/lib/kicad/lib/python3/dist-packages`), then build the server, pinned to a tested
+commit, into `vendor/` (git-ignored):
+
+```sh
+scripts/setup-kicad-mcp.sh          # fails clearly if Node 18+ or KiCad 9 is missing
+```
+
+The app starts it over stdio (`node vendor/KiCAD-MCP-Server/dist/index.js`) with staging as its
+working folder; path arguments outside staging are refused. Until KiCad, Node and the built server are
+all present, the startup check and a UI banner say "KiCad not available" and the PCB Specialist works
+without KiCad tools. Staged `.kicad_sch` / `.kicad_pcb` files show SVG previews in the Change Set card,
+rendered with `kicad-cli` (set `KICAD_CLI` if it is not on PATH); without kicad-cli the card says
+the preview is unavailable.
+
 ## Test
 
 ```sh
