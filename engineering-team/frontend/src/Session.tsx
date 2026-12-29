@@ -229,7 +229,7 @@ export default function Session({ project: initial, onBack }: { project: Project
           it.kind === "questions" ? (
             <QuestionCard key={it.id} questions={it.questions}
               answered={items.slice(n + 1).some((x) => x.kind === "user")}
-              disabled={busy || !!open || readOnly} onDefaults={() => acceptDefaults(it.questions)} />
+              changeSetOpen={!!open} disabled={busy || !!open || readOnly} onDefaults={() => acceptDefaults(it.questions)} />
           ) : it.kind === "changes" ? (
             <article key={it.id} className="changeset">
               <header><strong>Change Set — {it.state === "open" ? it.message : it.state}</strong></header>
@@ -313,8 +313,10 @@ export default function Session({ project: initial, onBack }: { project: Project
 
 // The Questions of one reply, numbered, with who asked and the suggested default.
 // Answered once the user has sent a message after it (by typing, or with the button).
-function QuestionCard({ questions, answered, disabled, onDefaults }:
-  { questions: Question[]; answered: boolean; disabled: boolean; onDefaults: () => void }) {
+// While a Change Set is open the chat box is locked (sending would discard it), so the card
+// says to decide on the Change Set first; the Questions stay open after the decision.
+function QuestionCard({ questions, answered, changeSetOpen, disabled, onDefaults }:
+  { questions: Question[]; answered: boolean; changeSetOpen: boolean; disabled: boolean; onDefaults: () => void }) {
   const allDefaults = questions.every((q) => q.default);
   return (
     <article className={`questions${answered ? " answered" : ""}`}>
@@ -326,7 +328,9 @@ function QuestionCard({ questions, answered, disabled, onDefaults }:
         </li>))}</ol>
       {!answered && (
         <footer>
-          <small>Answer in the chat box, by number.</small>
+          {changeSetOpen
+            ? <small className="decide-first"><strong>First approve or reject the Change Set below</strong>, then answer here in the chat box, by number. These Questions stay open until you answer.</small>
+            : <small>Answer in the chat box, by number.</small>}
           <button disabled={disabled || !allDefaults} onClick={onDefaults}
             title={allDefaults ? undefined : "Every Question needs a default for this"}>Use suggested defaults</button>
         </footer>

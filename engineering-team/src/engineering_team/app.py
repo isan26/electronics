@@ -28,7 +28,7 @@ from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import STOPPED_NOTE, LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
 from .store import SessionRecord
-from .questions import ReplyQuestions
+from .questions import ReplyQuestions, close_questions
 from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
 
@@ -115,11 +115,15 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     yield from track.close("error")  # none should be left open by now
     reply = reply if isinstance(reply, str) else str(reply)
     questions = s.questions.items()
-    s.record.append("user", text)  # History is written without approval
+    # Open Questions the Lead raised again stay open; the others are closed by this message.
+    still_open, answered = close_questions(s.record.open_questions, questions, text)
+    s.record.open_questions[:] = still_open
+    s.record.answered_questions.extend(answered)
+    s.record.append("user", text)  # History is written without approval (and saves the record)
     s.record.append("assistant", reply, crew=track.saved(), questions=questions)
     try:
         if s.project_id is not None:
-            propose_memory(s.ws, llm_factory, text, reply)
+            propose_memory(s.ws, llm_factory, text, reply, answered=answered)
     except Exception:
         pass  # a failed summary never loses the turn
     cs = ChangeSet(s.ws)
@@ -200,7 +204,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
         cancel, questions = threading.Event(), ReplyQuestions()
         flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages,
-                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel, questions=questions)
+                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel, questions=questions,
+                                 open_questions=rec.open_questions)
         return Session(rec, flow, ws, cancel, questions)
 
     def _session(session_id: str) -> Session:
@@ -217,7 +222,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         return s
 
     def _view(s: Session) -> dict:
-        out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None}
+        out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None,
+                                    "open_questions": s.record.open_questions}
         if s.interrupt_id and s.record.active:
             cs = ChangeSet(s.ws)
             out["pending_approval"] = {"id": s.interrupt_id, "changes": cs.summary(),
@@ -257,7 +263,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec = DraftRecord(uuid.uuid4().hex)
         cancel, questions = threading.Event(), ReplyQuestions()
         flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
-                                 cancel=cancel, questions=questions)
+                                 cancel=cancel, questions=questions, open_questions=rec.open_questions)
         s = sessions[rec.id] = Session(rec, flow, ws, cancel, questions)
         return _view(s)
 
@@ -270,6 +276,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         root = settings.projects_root / ws.folder
         rec = SessionRecord.create(root, ws.folder, s.id)
         rec.data["notes"] = list(s.record.notes)
+        rec.open_questions[:] = s.record.open_questions  # still waiting for the user's answer
+        rec.answered_questions[:] = s.record.answered_questions
         for m in s.record.messages:
             rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")),
                        questions=m.get("questions"))

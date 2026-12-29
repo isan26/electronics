@@ -93,3 +93,44 @@ class RaiseQuestion(BaseTool):
         return (f"Recorded as Question {n}; the Lead passes it to the user. Raise any other Question now. "
                 "Then stop: your other tools are now refused. Give your final answer to the Lead at once: say "
                 "you are waiting on the Question(s), what you did so far, and the Assumptions you made.")
+
+
+# -- open Questions across replies (ticket 17) ------------------------------------------
+
+REASK_RULE = (
+    "Open Questions: when the user's new message does not answer the open (UNANSWERED) Questions, for "
+    "example it asks something else such as where the files are, do not take it as permission to go ahead. "
+    "Answer what it asks if you can, then raise each still-unanswered Question again with raise_question "
+    "(before you delegate anything), and do no work that depends on it. When the user answers, use the "
+    "answers: put them in the task of the Specialist that needs them. When the user tells you to use your "
+    "defaults (e.g. 'use your defaults', or the message 'Use the suggested defaults for the open Questions'), "
+    "go on with the suggested defaults and list them as Assumptions."
+)
+
+
+def _key(text: str) -> str:
+    return " ".join(str(text).lower().split())
+
+
+def open_questions_block(open_qs: list[dict]) -> str:
+    """The open Questions, as the Lead sees them at the start of its next turn."""
+    lines = [f"{q['number']}. {q['text']} (asked by {q['asked_by']}; "
+             + (f"suggested default: {q['default']}" if q.get("default") else "no suggested default") + ")"
+             for q in open_qs]
+    return ("UNANSWERED open Questions from your previous reply. The user has not answered them yet; "
+            "their new message below may or may not answer them:\n" + "\n".join(lines) + "\n"
+            "Rule: if the new message does not answer a Question, raise it again with raise_question "
+            "instead of proceeding, and do not stage or delegate work that depends on it. If it answers it, "
+            "or tells you to use your defaults, go on (with the answer or the suggested default). Any open "
+            "Question you do not raise again in this reply counts as answered.")
+
+
+def close_questions(open_qs: list[dict], raised: list[dict], user_text: str) -> tuple[list[dict], list[dict]]:
+    """After a reply has finished: (still open, just closed).
+
+    The Lead decides, by raising again or not: an open Question that this reply raised again (same
+    text, ignoring case and spacing) stays open, under its new number; one it did not raise again is
+    closed, with the user's message as the answer. Questions new in this reply are open."""
+    again = {_key(q["text"]) for q in raised}
+    closed = [q | {"answer": user_text} for q in open_qs if _key(q["text"]) not in again]
+    return [dict(q) for q in raised], closed

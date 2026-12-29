@@ -123,6 +123,8 @@ class DraftRecord:
         self.project_id = None
         self.messages: list[dict] = []
         self.notes: list[str] = []
+        self.open_questions: list[dict] = []
+        self.answered_questions: list[dict] = []
         self.interrupt_id: str | None = None
         self.active = True
         self.created = dt.datetime.now().isoformat(timespec="microseconds")

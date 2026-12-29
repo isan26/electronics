@@ -36,6 +36,10 @@ class SessionRecord:
     project_id = property(lambda self: self.data["project_id"])
     messages: list = property(lambda self: self.data["messages"])  # type: ignore[assignment]
     notes: list = property(lambda self: self.data["notes"])  # type: ignore[assignment]
+    # Questions still waiting for the user's answer ([{number, text, asked_by, default}]), and
+    # the closed ones with the user message that closed them (see questions.close_questions).
+    open_questions: list = property(lambda self: self.data.setdefault("open_questions", []))  # type: ignore[assignment]
+    answered_questions: list = property(lambda self: self.data.setdefault("answered_questions", []))  # type: ignore[assignment]
 
     @property
     def interrupt_id(self) -> str | None:
@@ -62,6 +66,7 @@ class SessionRecord:
             "created": dt.datetime.now().isoformat(timespec="microseconds"),
             "history_file": None, "title": None,
             "messages": [], "notes": [], "interrupt_id": None,
+            "open_questions": [], "answered_questions": [],
         })
         rec.save()
         (project_root / SESSIONS / "active").write_text(session_id)
