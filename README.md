@@ -2,6 +2,9 @@
 
 An index of the electronics projects in this repository.
 
+Tool (not a Project): [Engineering Team](engineering-team/), a local web app where a Crew of AI
+Specialists helps with these Projects.
+
 | Project | Description |
 | --- | --- |
 | [ATtiny85 USB ISP Programmer](#attiny85-usb-isp-programmer) | ESP32-C3-based programmer for ATtiny85 DIP-8 chips |

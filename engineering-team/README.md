@@ -2,15 +2,63 @@
 
 A local web app where a Crew of AI Specialists helps with the Projects in this repository.
 
-## Run
+## Prerequisites
+
+- [uv](https://docs.astral.sh/uv/) (runs the app and `uvx freecad-mcp`)
+- Node.js 18+ and npm (frontend build and the KiCad MCP server)
+- git
+- KiCad 9 with `kicad-cli` and its Python module `pcbnew` (PCB Specialist, previews, ERC/DRC)
+- FreeCAD (e.g. the AppImage) with the [neka-nat/freecad-mcp](https://github.com/neka-nat/freecad-mcp) add-on (Mechanical Specialist)
+- Optional: PlatformIO (`pio`) or `arduino-cli` for the firmware compile check
+- An Anthropic API key
+
+Every external tool is optional at startup: a missing one is reported, and the app keeps running without it.
+
+## Setup and run
 
 ```sh
-cp .env.example .env               # then fill in ANTHROPIC_API_KEY
+cd engineering-team
+cp .env.example .env               # then fill in ANTHROPIC_API_KEY (see .env.example for the optional settings)
 (cd frontend && npm install && npm run build)
+scripts/setup-kicad-mcp.sh         # once, after installing KiCad 9 (see below)
 uv run engineering-team            # serves http://127.0.0.1:8765 and opens the browser
 ```
 
+At startup it prints whether FreeCAD and KiCad are available. To serve without opening a browser:
+`uv run uvicorn --factory engineering_team.app:create_app --port 8765`.
 Frontend development: `cd frontend && npm run dev` (proxies `/api` to the running server).
+
+## How it works
+
+Pick a Project (any folder next to `engineering-team/`, titled from the root README index), or
+**Create new project**, and chat with the Lead in a Session. The Lead delegates to Specialists:
+
+| Specialist | Does |
+| --- | --- |
+| Electronics | circuits, component choice, BOMs, KiCad schematics |
+| Firmware | PlatformIO / Arduino firmware |
+| Research | web search, datasheets, prices (cites URLs) |
+| Mechanical | enclosures and printable parts in FreeCAD, as Parametric Models |
+| PCB | schematics and board layouts in KiCad 9 |
+| QA | reviews every Change Set and replies `QA: pass` / `QA: fail` |
+
+Models default to Opus (Lead, Electronics, Firmware, PCB) and Sonnet (Research, Mechanical, QA);
+override them with `ENGINEERING_TEAM_MODEL_<ROLE>` in `.env`.
+
+**Agents never write to a Project** ([ADR 0001](docs/adr/0001-agents-propose-changes-never-write.md)).
+They propose a Change Set, staged in `<Project>/.crew/staging/`. After the verification gate and QA,
+the UI shows the Change Set card (diffs, STL/KiCad previews, verification); you approve or reject it.
+Only approval applies it to the Project. A new Project's first Change Set is its scaffold, including
+its row in the root README.
+
+Per Project, in `<Project>/.crew/`:
+
+- `sessions/<id>.json` — Sessions; `sessions/active` names the active one (earlier ones are read-only)
+- `history/<YYYY-MM-DD>-<slug>.md` — History, written without approval
+- `memory.md` — Memory; updates are proposed in the Change Set like any other file
+- `staging/` — the pending Change Set, previews and verification outputs
+
+Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
 ## FreeCAD (mechanical parts)
 
@@ -62,5 +110,15 @@ if they are not on PATH. A missing tool shows as "not checked". Upload/flash/mon
 ## Test
 
 ```sh
-uv run pytest
+uv run pytest                      # offline: stub LLM, fake FreeCAD/KiCad, no API key needed
 ```
+
+## Known limitations
+
+- Needs an Anthropic API key; nothing in the chat works without one.
+- KiCad tools come from a third-party MCP server pinned to one commit; on KiCad 9 `get_board_info`
+  fails (use `get_project_info`) and zone refill may crash. Which tools work reliably is still to be
+  confirmed by the manual smoke test (ticket 10).
+- FreeCAD must be running with the add-on's RPC server started; the app does not launch it.
+- Verification runs only the tools found on PATH; missing ones show "not checked", not a failure.
+- Single user, local only: no authentication; bind it to `127.0.0.1`.
