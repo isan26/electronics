@@ -1,0 +1,110 @@
+{
+  "skills": {
+    "ask-docs": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "3df4e657bc3f14ebbceacc6da2022f532565abb90230266d00262e19fa38ff4c",
+      "skillPath": "skills/ask-docs/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "build-chat-frontend": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "f15ad172f3907c1418313626951a16334fe2489097d60c0ddc880aee6dbc4014",
+      "skillPath": "skills/build-chat-frontend/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "build-conversational-agent": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "ea58d2579468377c526981401608e8348d95cb3bbfe5932c6f51b7d6255137c7",
+      "skillPath": "skills/build-conversational-agent/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "build-flow": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "6ed7c8feded9eff11103b283bd08bda06c556a26b42a6bcc49f474e67c584f6e",
+      "skillPath": "skills/build-flow/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "call-deployed-crew": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "b776f2e323a095f595696479fddeccb00143997d05bff59d7b6b2020b32e5dfe",
+      "skillPath": "skills/call-deployed-crew/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "check-crewai-api": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "9d138989eaf1006ea1fe0e651031b7fd1c54eae17da68c1a2c9dfa8c60119c59",
+      "skillPath": "skills/check-crewai-api/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "connect-tools-and-mcp": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "cfcbb6880fc3877be7a64f7c8b674fcf030304e71d6f0a0e9809c9c6eaf7162d",
+      "skillPath": "skills/connect-tools-and-mcp/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "deploy-to-amp": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "3be8a4e29eec9d49338d9574b1385f5e238ab4fcb339e701abe8e4cce96843f4",
+      "skillPath": "skills/deploy-to-amp/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "design-agent": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "d7864f4aee92bc49f8c99a43520c1c715ccfb25a830b2d1cef5e6a941abfc695",
+      "skillPath": "skills/design-agent/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "design-task": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "40adc843777e50022dfc4be8cc4d63f19f2563c1d337cb754b528fe0669d5d90",
+      "skillPath": "skills/design-task/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "evaluate-agent-app": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "5b1a4a314dec516957d0129aa88ea549db1c8a1c8d937020e5798c03b69a7aa5",
+      "skillPath": "skills/evaluate-agent-app/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "getting-started": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "4db3d4352e72f36c3c9383f592c6616ede9f19430a5ca53c4f8f24cd875be7ca",
+      "skillPath": "skills/getting-started/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "govern-agent-actions": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "36e4c20f96b367cf7007937180c26b0a81acc30a6dc1f2ca83ea88299c76f4a6",
+      "skillPath": "skills/govern-agent-actions/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "publish-to-amp-org": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "8bd01e3f64c59f59bb28e80bcb5b62399e1878c2a5e220ba4d5e5330e71f1bd4",
+      "skillPath": "skills/publish-to-amp-org/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    },
+    "test-crewai-project": {
+      "commit": "bd887f342be7743b59f1f2dc955dc035c180b5b2",
+      "computedHash": "208c0d1dac12c6448eeb2f79ef332ca7cb3bc3cf444c8bee8f49df41e8fb37d5",
+      "skillPath": "skills/test-crewai-project/SKILL.md",
+      "source": "crewAIInc/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
