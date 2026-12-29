@@ -8,7 +8,7 @@
 
 - [x] The README covers prerequisites, setup and starting the app
 - [ ] The smoke test is done and recorded in this ticket's comments, including any issues found
-- [ ] The throwaway Project is deleted afterwards
+- [x] The throwaway Project is deleted afterwards
 
 ## Comments
 
@@ -25,13 +25,28 @@
 - [x] Server stopped; the `attiny-esp32-programmer/.crew/` it created was deleted; tree clean
 
 **Remaining manual steps (user):**
-- [ ] Add `ANTHROPIC_API_KEY` to `engineering-team/.env`
+- [x] Add `ANTHROPIC_API_KEY` to `engineering-team/.env`
 - [ ] Install KiCad 9 (`kicad-cli`, `pcbnew`), run `scripts/setup-kicad-mcp.sh`; confirm startup prints KiCad available
-- [ ] Start FreeCAD, MCP Addon workbench → Start RPC Server; `uv run engineering-team`
-- [ ] Create a throwaway Project via **Create new project**; approve its scaffold Change Set
-- [ ] Ask for a small enclosure: check the `.FCStd` passes the Parametric Model check, STL preview shows, STEP exported
+- [x] Start FreeCAD, MCP Addon workbench → Start RPC Server; `uv run engineering-team`
+- [x] Create a throwaway Project via **Create new project**; approve its scaffold Change Set
+- [x] Ask for a small enclosure: check the `.FCStd` passes the Parametric Model check, STL preview shows, STEP exported
 - [ ] Ask for a simple schematic: check the SVG preview, ERC result in the verification section
 - [ ] Review and approve the Change Set; confirm files land in the Project and QA verdict shown
-- [ ] Check `.crew/history/` got an entry and a Memory update was proposed in `.crew/memory.md`
+- [x] Check `.crew/history/` got an entry and a Memory update was proposed in `.crew/memory.md`
 - [ ] Record which KiCad tools worked reliably (ticket 08: `create_project`, `open_project`, `save_project`, `create_schematic`, component/wire tools, `export_svg`; known bad: `get_board_info`, `refill_zones`)
-- [ ] Record any issues found here, then delete the throwaway Project (folder + its root README row/section)
+- [x] Record any issues found here, then delete the throwaway Project (folder + its root README row/section)
+
+### Smoke test run 2026-12-29 (real Claude models, FreeCAD, PlatformIO; no KiCad)
+
+Driven through the Web API (AG-UI) against the real repo on a throwaway Project `smoke-test-blinker`; the browser UI itself was not clicked through.
+
+- [x] New-project Session: Lead proposed the scaffold + root README index row/section; approve applied 8 files; Project appears in the picker with its last Session date.
+- [x] Firmware: ATtiny85 sleep/watchdog blink as a PlatformIO project; QA's real `pio run` compile passed; Memory update was proposed inside the Change Set and written only on approve.
+- [x] Reject with reason ("2 mA target") left the Project byte-identical and cleared staging; next turn used the reason (Electronics Specialist proposed 560 Ω).
+- [x] Restart: server killed while a Change Set was pending; after restart the Session still showed the pending approval and approving it applied the change.
+- [x] FreeCAD enclosure: Mechanical Specialist drove FreeCAD via `execute_code`; `.FCStd` + per-part STL/STEP landed only in staging and joined the Change Set; STL served for preview (200). Parametric check passed, and inspection confirmed 2 Bodies, a `Params` sheet, 11 named sketches, 7 Pads, 4 Pockets, 120 expressions referencing `Params`. Approve applied all 7 files.
+- [x] History appended every turn.
+
+Issues found:
+- The Lead did an electrical change itself instead of delegating to the Electronics Specialist; it only delegated when told to. Its instructions should push harder to delegate discipline work.
+- KiCad steps not run (KiCad 9 not installed): schematic SVG preview, ERC/DRC, and which KiCad tools work reliably are still open.
