@@ -6,12 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <title>Engineering Team</title>
-    <link id="pico-theme" rel="stylesheet" href="/pico/azure.css" />
     <script>
       // Apply the stored theme before first paint (see src/ThemeMenu.tsx).
       try {
-        var c = localStorage.getItem("et-colour"), m = localStorage.getItem("et-mode");
-        if (c && /^[a-z]+$/.test(c)) document.getElementById("pico-theme").href = "/pico/" + c + ".css";
+        var m = localStorage.getItem("et-mode");
         if (m === "light" || m === "dark") document.documentElement.dataset.theme = m;
       } catch (e) {}
     </script>

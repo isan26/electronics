@@ -39,13 +39,13 @@ export default function App() {
       </nav>
       <div className="grid-cards">
         {data.include_new_project_card && (
-          <article className="card new" role="button" tabIndex={0} onClick={() => setOpen("new")}
+          <article className="card new" tabIndex={0} onClick={() => setOpen("new")}
             onKeyDown={(e) => e.key === "Enter" && setOpen("new")}>
             <h2>+ Create new project</h2>
           </article>
         )}
         {data.projects.map((p) => (
-          <article className="card" key={p.id} role="button" tabIndex={0} onClick={() => setOpen(p)}
+          <article className="card" key={p.id} tabIndex={0} onClick={() => setOpen(p)}
             onKeyDown={(e) => e.key === "Enter" && setOpen(p)}>
             <h2>{p.title}</h2>
             <p>{p.description}</p>

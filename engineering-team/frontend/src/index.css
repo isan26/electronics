@@ -1,4 +1,4 @@
-/* Pico CSS (loaded in index.html as /pico/<colour>.css) does the base styling; this file only
+/* Pico CSS (imported in main.tsx) does the base styling; this file only
    covers layout and what Pico has no component for: diffs, the STL viewer, the activity strip. */
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--pico-spacing); }
 .card { margin: 0; min-height: 140px; display: flex; flex-direction: column; gap: .5rem; cursor: pointer;
