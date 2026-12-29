@@ -1,32 +1,44 @@
-body { font-family: system-ui, sans-serif; margin: 0; background: #f6f6f4; color: #222; }
-main { max-width: 1100px; margin: 0 auto; padding: 2rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 1rem; }
-.card { text-align: left; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem;
-  min-height: 140px; display: flex; flex-direction: column; gap: .5rem; cursor: pointer; font: inherit; }
+/* Pico CSS (loaded in index.html as /pico/<colour>.css) does the base styling; this file only
+   covers layout and what Pico has no component for: diffs, the STL viewer, the activity strip. */
+.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--pico-spacing); }
+.card { margin: 0; min-height: 140px; display: flex; flex-direction: column; gap: .5rem; cursor: pointer;
+  transition: border-color .15s, box-shadow .15s; border: 1px solid transparent; }
+.card:hover, .card:focus-visible { border-color: var(--pico-primary); }
 .card h2 { font-size: 1.05rem; margin: 0; }
-.card p { margin: 0; flex: 1; color: #555; }
-.card small { color: #888; }
-.card.new { justify-content: center; align-items: center; border-style: dashed; }
-nav { display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 1.5rem; }
-.error { color: #b00; padding: 2rem; }
+.card p { margin: 0; flex: 1; color: var(--pico-muted-color); }
+.card small { color: var(--pico-muted-color); }
+.card.new { justify-content: center; align-items: center; background: var(--pico-primary-background); }
+.card.new h2 { color: var(--pico-primary-inverse); }
+.pager { justify-content: center; gap: 1rem; margin-top: 1.5rem; }
+.error { color: var(--pico-del-color); }
+.theme-menu { margin: 0; text-transform: capitalize; }
+.theme-menu summary { min-width: 8rem; }
+.theme-menu label { cursor: pointer; }
 
-.session header { display: flex; gap: 1rem; align-items: center; }
-.chat { display: flex; flex-direction: column; gap: 0.5rem; margin: 1rem 0; }
-.msg { padding: 0.5rem 0.75rem; border-radius: 8px; white-space: pre-wrap; max-width: 80ch; }
-.msg.user { align-self: flex-end; background: #dbeafe; }
-.msg.assistant { align-self: flex-start; background: #f3f4f6; }
-.tool { font-family: monospace; font-size: 0.85em; color: #6b7280; }
-.session form { display: flex; gap: 0.5rem; }
+.session > header { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+.session > header h1 { flex: 1; margin: 0; font-size: 1.5rem; }
+.session > header > * { margin: 0; width: auto; }
+.chat { display: flex; flex-direction: column; gap: 0.75rem; margin: 1rem 0; }
+.msg { padding: 0.5rem 0.9rem; border-radius: var(--pico-border-radius); max-width: 80ch; }
+.msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--pico-primary-background); color: var(--pico-primary-inverse); }
+.msg.assistant { align-self: flex-start; background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown pre { padding: .75rem; overflow-x: auto; }
+.markdown table { font-size: .9em; }
+.tool { font-family: var(--pico-font-family-monospace); font-size: 0.8em; color: var(--pico-muted-color); }
+.session form { display: flex; gap: 0.5rem; align-items: flex-start; }
 .session textarea { flex: 1; }
-.changeset { border: 1px solid #888; border-radius: 6px; padding: 0.5rem 0.75rem; margin: 0.5rem 0; }
-.changeset h3 { margin: 0 0 0.5rem; font-size: 1rem; }
-.diff { overflow-x: auto; font-size: 0.85em; background: #0001; padding: 0.5rem; }
+.session form button { width: auto; }
+.changeset { margin: 0.5rem 0; }
+.diff { overflow-x: auto; font-size: 0.8em; padding: 0.5rem; }
 .diff .add { color: #1a7f37; } .diff .del { color: #cf222e; }
-.decide { display: flex; gap: 0.5rem; margin-top: 0.5rem; } .decide input { flex: 1; }
-.banner { background: #fff4d6; border: 1px solid #e0b84a; padding: 0.5rem 0.75rem; border-radius: 6px; }
-.check.ok { color: #1a7f37; } .check.fail { color: #cf222e; font-weight: 600; }
+[data-theme="dark"] .diff .add { color: #3fb950; } [data-theme="dark"] .diff .del { color: #f85149; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .diff .add { color: #3fb950; } :root:not([data-theme="light"]) .diff .del { color: #f85149; } }
+.decide { display: flex; gap: 0.5rem; margin-top: 0.5rem; } .decide > * { margin: 0; width: auto; } .decide input { flex: 1; }
+.banner { background: var(--pico-mark-background-color); color: var(--pico-mark-color); padding: 0.5rem 0.75rem; border-radius: var(--pico-border-radius); }
+.check.ok { color: var(--pico-ins-color); } .check.fail { color: var(--pico-del-color); font-weight: 600; } .check.skip { color: var(--pico-muted-color); }
 .stl { width: 100%; height: 320px; margin: 0.5rem 0; }
 .kicad-preview { width: 100%; max-height: 480px; object-fit: contain; background: #fff; margin: 0.5rem 0; }
-.preview-missing { color: #888; font-style: italic; }
-.verdict { border: 1px solid #d0d7de; padding: .4em .8em; margin: .4em 0; border-radius: 6px; }
-.verdict.fail { border-color: #cf222e; } .check.skip { color: #6e7781; }
+.preview-missing { color: var(--pico-muted-color); font-style: italic; }
+.verdict { border: 1px solid var(--pico-muted-border-color); padding: .4em .8em; margin: .4em 0; border-radius: var(--pico-border-radius); }
+.verdict.ok { border-color: var(--pico-ins-color); } .verdict.fail { border-color: var(--pico-del-color); }

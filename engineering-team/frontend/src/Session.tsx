@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
 import StlViewer from "./StlViewer";
+import Markdown from "./Markdown";
+import ThemeMenu from "./ThemeMenu";
 
 type Item =
   | { kind: "user" | "assistant"; id: string; text: string }
@@ -157,17 +159,18 @@ export default function Session({ project: initial, onBack }: { project: Project
   }
 
   return (
-    <main className="session">
+    <main className="container session">
       <header>
-        <button onClick={onBack}>← Projects</button>
+        <button className="secondary outline" onClick={onBack}>← Projects</button>
         <h1>{project?.title ?? "New project"}</h1>
-        {project && <button onClick={create} disabled={busy}>New Session</button>}
+        {project && <button className="secondary" onClick={create} disabled={busy}>New Session</button>}
         {project && <select value="" onChange={(e) => e.target.value && reopen(e.target.value)}>
           <option value="">Past Sessions…</option>
           {past.map((x) => (
             <option key={x.id} value={x.id}>{x.created.slice(0, 10)} {x.title ?? "(empty)"}{x.active ? " (active)" : ""}</option>
           ))}
         </select>}
+        <ThemeMenu />
       </header>
       {cad && !cad.available && <p className="banner">{cad.message}</p>}
       {kicad && !kicad.available && <p className="banner">{kicad.message}</p>}
@@ -175,8 +178,8 @@ export default function Session({ project: initial, onBack }: { project: Project
       <div className="chat">
         {items.map((it) =>
           it.kind === "changes" ? (
-            <div key={it.id} className="changeset">
-              <h3>Change Set — {it.state === "open" ? it.message : it.state}</h3>
+            <article key={it.id} className="changeset">
+              <header><strong>Change Set — {it.state === "open" ? it.message : it.state}</strong></header>
               {it.verification && it.verification.checks.length > 0 && (
                 <div className={it.verification.ok ? "verdict ok" : "verdict fail"}>
                   <strong>Verification: {it.verification.ok ? "pass" : "FAIL"}</strong>
@@ -206,7 +209,7 @@ export default function Session({ project: initial, onBack }: { project: Project
                 <div className="decide">
                   <button disabled={busy} onClick={() => decide(it, "approved")}>Approve</button>
                   <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for rejecting (optional)" />
-                  <button disabled={busy} onClick={() => decide(it, "rejected")}>Reject</button>
+                  <button className="secondary" disabled={busy} onClick={() => decide(it, "rejected")}>Reject</button>
                 </div>
               )}
               {it.uncommitted && (
@@ -215,18 +218,18 @@ export default function Session({ project: initial, onBack }: { project: Project
                   <ul>{it.uncommitted.map((f) => <li key={f.path}><code>{f.status}</code> {f.path}</li>)}</ul>
                 </div>
               )}
-            </div>
+            </article>
           ) : it.kind === "tool" ? (
             <div key={it.id} className="tool">
               {it.done ? "✓" : "…"} {it.agent && <b>{it.agent}:</b>} {it.name} {it.args}
             </div>
           ) : (
             <div key={it.id} className={`msg ${it.kind}`}>
-              {it.text}
+              {it.kind === "assistant" ? <Markdown text={it.text} /> : it.text}
             </div>
           ),
         )}
-        {busy && <div className="tool active-agent">{steps[steps.length - 1] ?? "Lead"} is working…</div>}
+        {busy && <div className="tool active-agent" aria-busy="true">{steps[steps.length - 1] ?? "Lead"} is working…</div>}
         {error && <p className="error">{error}</p>}
       </div>
       <form
