@@ -86,3 +86,46 @@ def test_unknown_specialist_makes_no_assignment(projects_root, make_client):
     c = make_client(llms=llms)
     ev = send(c, start(c), "go")
     assert custom(ev, "assignment_started") == [] and custom(ev, "assignment_finished") == []
+
+
+# --- ticket 13: saved Assignments ---------------------------------------------------------
+
+def test_assignments_saved_with_reply_and_survive_restart(projects_root, make_client):
+    import json
+    from stub_llm import StubLLM
+    root = project(projects_root)
+    llms = crew(Lead=[tool_call("read_file", {"path": "README.md"}),
+                      tool_call("delegate_to_specialist", {"specialist": "firmware", "task": "Which pin?"}),
+                      "Pin 13."],
+                Firmware=[tool_call("read_file", {"path": "README.md"}), "It is pin 13."])
+    c = make_client(llms=llms)
+    sid = start(c)
+    send(c, sid, "which pin?")
+    view = make_client(StubLLM()).get(f"/api/sessions/{sid}").json()  # restart: a fresh app
+    user, reply = view["messages"]
+    assert "crew" not in user
+    saved = reply["crew"]
+    assert [c["name"] for c in saved["lead_calls"]] == ["read_file"] and saved["lead_calls"][0]["done"]
+    [a] = saved["assignments"]
+    assert (a["role"], a["task"], a["status"], a["answer"]) == ("Firmware", "Which pin?", "done", "It is pin 13.")
+    assert [(x["name"], x["args"], x["done"]) for x in a["calls"]] == [("read_file", {"path": "README.md"}, True)]
+    on_disk = json.loads((root / ".crew/sessions" / f"{sid}.json").read_text())
+    assert on_disk["messages"][1]["crew"] == saved
+
+
+def test_old_session_file_without_assignments_loads(projects_root, make_client):
+    import json
+    from stub_llm import StubLLM
+    root = project(projects_root)
+    sid = "ab" * 16
+    d = root / ".crew/sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{sid}.json").write_text(json.dumps({
+        "id": sid, "project_id": "widget", "created": "2026-01-01T00:00:00.000000",
+        "history_file": None, "title": "old", "interrupt_id": None, "notes": [],
+        "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}))
+    c = make_client(StubLLM())
+    view = c.get(f"/api/sessions/{sid}").json()
+    assert [m["content"] for m in view["messages"]] == ["hi", "hello"]
+    assert all("crew" not in m for m in view["messages"])
+    assert any(s["id"] == sid for s in c.get("/api/projects/widget/sessions").json()["sessions"])

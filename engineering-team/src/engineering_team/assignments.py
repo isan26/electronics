@@ -51,8 +51,47 @@ class AssignmentTracker:
         self.open: dict[str, str] = {}  # Specialist role -> open Assignment id
         self._tasks: dict[str, deque[str]] = defaultdict(deque)  # role -> tasks the Lead handed over
         self._roles: dict[str, str] = {}  # tool_call_id -> role
+        self.lead_calls: list[dict] = []
+        self.assignments: list[dict] = []
+
+    def saved(self) -> dict:
+        """This reply's Assignments as kept in the Session record (same shape as the panel's state)."""
+        return {"lead_calls": self.lead_calls, "assignments": self.assignments}
+
+    def _note(self, events: list[E.BaseEvent]) -> list[E.BaseEvent]:
+        """Fold the Assignment events into the saved record (mirrors the panel's crewReducer)."""
+        for ev in events:
+            if not isinstance(ev, E.CustomEvent):
+                continue
+            v = ev.value
+            if ev.name == "assignment_started":
+                self.assignments.append({"id": v["id"], "role": v["role"], "task": v["task"],
+                                         "status": "working", "answer": "", "calls": []})
+            elif ev.name == "assignment_finished":
+                for a in self.assignments:
+                    if a["id"] == v["id"]:
+                        a.update(status=v["status"], answer=v["answer"])
+            elif ev.name in ("assignment_tool_call", "assignment_tool_result"):
+                if ev.name == "assignment_tool_call" and v["name"] == DELEGATE:
+                    continue
+                calls = self.lead_calls if v["assignment_id"] is None else next(
+                    (a["calls"] for a in self.assignments if a["id"] == v["assignment_id"]), None)
+                if calls is None:
+                    continue
+                if ev.name == "assignment_tool_call":
+                    args = {k: (x[:300] + "…" if isinstance(x, str) and len(x) > 300 else x)
+                            for k, x in v["args"].items()}
+                    calls.append({"id": v["tool_call_id"], "name": v["name"], "args": args, "done": False})
+                else:
+                    for c in calls:
+                        if c["id"] == v["tool_call_id"]:
+                            c["done"] = True
+        return events
 
     def frame(self, frame: Any) -> list[E.BaseEvent]:
+        return self._note(self._frame(frame))
+
+    def _frame(self, frame: Any) -> list[E.BaseEvent]:
         ftype = _get(frame, "type", "")
         data = _get(frame, "data") or {}
         out = self.tr.frame(frame)
@@ -105,7 +144,7 @@ class AssignmentTracker:
 
     def close(self, status: str) -> list[E.BaseEvent]:
         """Finish every Assignment still open (e.g. the reply failed)."""
-        return [self._finished(role, status, "") for role in list(self.open)]
+        return self._note([self._finished(role, status, "") for role in list(self.open)])
 
     def _finished(self, role: str, status: str, answer: str) -> E.CustomEvent:
         aid = self.open.pop(role)

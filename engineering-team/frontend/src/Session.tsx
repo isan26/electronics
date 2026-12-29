@@ -3,10 +3,10 @@ import { HttpAgent } from "@ag-ui/client";
 import StlViewer from "./StlViewer";
 import Markdown from "./Markdown";
 import ThemeMenu from "./ThemeMenu";
-import CrewPanel, { crewReducer, emptyCrew, type CrewState } from "./CrewPanel";
+import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
-  | { kind: "user" | "assistant"; id: string; text: string }
+  | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState }
   | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null };
 
 type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
@@ -14,7 +14,7 @@ type Change = { path: string; action: "add" | "change" | "delete"; diff: string 
 type GitFile = { status: string; path: string };
 type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
-type View = Summary & { messages: { role: string; content: string }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null } | null };
+type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -25,7 +25,9 @@ export default function Session({ project: initial, onBack }: { project: Project
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
-  const [crew, setCrew] = useState<CrewState>(emptyCrew); // the current reply's Crew panel (live only)
+  const [crew, setCrew] = useState<CrewState>(emptyCrew); // the latest reply's Crew panel (live, or saved)
+  const [picked, setPicked] = useState<string | null>(null); // an earlier reply shown in the panel instead
+  const replyId = useRef<string | null>(null); // the reply being streamed
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -34,6 +36,8 @@ export default function Session({ project: initial, onBack }: { project: Project
   const [cad, setCad] = useState<{ available: boolean; message: string } | null>(null);
   const [kicad, setKicad] = useState<{ available: boolean; message: string } | null>(null);
   const sessionId = agentRef.current?.threadId;
+  const latestReply = [...items].reverse().find((x) => x.kind === "assistant");
+  const shown = picked ? items.find((x) => x.id === picked) : undefined;
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
   const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
@@ -41,11 +45,14 @@ export default function Session({ project: initial, onBack }: { project: Project
   function show(v: View) {
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     setReadOnly(v.read_only);
-    const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content }));
+    const xs: Item[] = v.messages.map((m, n) => ({ kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
+      crew: m.crew ? fromSaved(m.crew) : undefined }));
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, state: "open" });
     setItems(xs);
-    setCrew(emptyCrew);
+    const last = [...xs].reverse().find((x) => x.kind === "assistant");
+    setCrew((last?.kind === "assistant" && last.crew) || emptyCrew);
+    setPicked(null);
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
@@ -115,6 +122,8 @@ export default function Session({ project: initial, onBack }: { project: Project
     setError(null);
     setBusy(true);
     setCrew({ ...emptyCrew, lead: "working" });
+    setPicked(null);
+    replyId.current = null;
     upsert({ kind: "user", id, text });
     agent.addMessage({ id, role: "user", content: text });
     try {
@@ -128,12 +137,14 @@ export default function Session({ project: initial, onBack }: { project: Project
               upsert({ kind: "changes", id: i.id, message: i.message ?? "", changes: md.changes ?? [], verification: md.verification, state: "open" });
             }
           },
-          onTextMessageContentEvent: ({ event }) =>
+          onTextMessageContentEvent: ({ event }) => {
+            replyId.current = event.messageId;
             setItems((xs) =>
               xs.some((x) => x.id === event.messageId)
                 ? xs.map((x) => (x.id === event.messageId && x.kind === "assistant" ? { ...x, text: x.text + event.delta } : x))
                 : [...xs, { kind: "assistant", id: event.messageId, text: event.delta }],
-            ),
+            );
+          },
           onCustomEvent: ({ event }) => setCrew((c) => crewReducer(c, event)),
           onRunErrorEvent: ({ event }) => setError(event.message),
         },
@@ -142,8 +153,13 @@ export default function Session({ project: initial, onBack }: { project: Project
       setError(String(e));
     } finally {
       setBusy(false);
-      setCrew((c) => ({ ...c, lead: "done",
-        assignments: c.assignments.map((a) => (a.status === "working" ? { ...a, status: "error" } : a)) }));
+      setCrew((c) => {
+        const done: CrewState = { ...c, lead: "done",
+          assignments: c.assignments.map((a) => (a.status === "working" ? { ...a, status: "error" } : a)) };
+        const rid = replyId.current; // keep it on the reply so its "Specialists" link works later
+        if (rid) setItems((xs) => xs.map((x) => (x.id === rid && x.kind === "assistant" ? { ...x, crew: done } : x)));
+        return done;
+      });
     }
   }
 
@@ -213,6 +229,10 @@ export default function Session({ project: initial, onBack }: { project: Project
           ) : (
             <div key={it.id} className={`msg ${it.kind}`}>
               {it.kind === "assistant" ? <Markdown text={it.text} /> : it.text}
+              {it.kind === "assistant" && it.crew && it.id !== latestReply?.id && (
+                <a href="#" className={`specialists${picked === it.id ? " shown" : ""}`}
+                  onClick={(e) => { e.preventDefault(); setPicked(it.id); }}>Specialists</a>
+              )}
             </div>
           ),
         )}
@@ -229,7 +249,8 @@ export default function Session({ project: initial, onBack }: { project: Project
         <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>
       </form>
       </div>
-      <CrewPanel crew={crew} />
+      <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
+        onLatest={() => setPicked(null)} />
       </div>
     </main>
   );

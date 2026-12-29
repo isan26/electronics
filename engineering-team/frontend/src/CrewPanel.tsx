@@ -1,3 +1,4 @@
+import { useState } from "react";
 import Markdown from "./Markdown";
 
 // The Crew panel: the Lead, the six Specialists and QA, with the current reply's Assignments.
@@ -7,6 +8,10 @@ export type ToolCall = { id: string; name: string; args: Record<string, unknown>
 export type Assignment = { id: string; role: string; task: string; status: "working" | "done" | "stopped" | "error";
   answer: string; calls: ToolCall[] };
 export type CrewState = { lead: "idle" | "working" | "done"; leadCalls: ToolCall[]; assignments: Assignment[] };
+
+/** A Lead reply's Assignments as saved in the Session record ({lead_calls, assignments}). */
+export type SavedCrew = { lead_calls: ToolCall[]; assignments: Assignment[] };
+export const fromSaved = (c: SavedCrew): CrewState => ({ lead: "done", leadCalls: c.lead_calls, assignments: c.assignments });
 
 export const emptyCrew: CrewState = { lead: "idle", leadCalls: [], assignments: [] };
 const MEMBERS = ["Lead", "Electronics", "Firmware", "Research", "Mechanical", "PCB", "QA"];
@@ -59,10 +64,21 @@ function brief(args: Record<string, unknown>): string {
   return s.length > 120 ? s.slice(0, 117) + "…" : s;
 }
 
-export default function CrewPanel({ crew }: { crew: CrewState }) {
+// `earlier` is set when the panel shows an earlier reply's Assignments; `onLatest` returns to the latest.
+// Below the narrow breakpoint the panel is a strip above the chat that folds open with its toggle.
+export default function CrewPanel({ crew, earlier, onLatest }: { crew: CrewState; earlier?: boolean; onLatest?: () => void }) {
+  const [folded, setFolded] = useState(true);
+  const working = MEMBERS.filter((r) => status(r, crew) === "working");
   return (
-    <aside className="crew-panel" aria-label="Crew">
-      <h2>Crew</h2>
+    <aside className={`crew-panel${folded ? " folded" : ""}`} aria-label="Crew">
+      <h2>
+        <button type="button" className="fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
+          {folded ? "▸" : "▾"}
+        </button>
+        Crew{earlier && " — earlier reply"}
+        <small className="strip-note">{working.length ? ` ${working.join(", ")} working` : ` ${crew.assignments.length} Assignments`}</small>
+      </h2>
+      {earlier && <p className="earlier"><a href="#" onClick={(e) => { e.preventDefault(); onLatest?.(); }}>Back to the latest reply</a></p>}
       {MEMBERS.map((role) => {
         const st = status(role, crew);
         const mine = crew.assignments.filter((a) => a.role === role);

@@ -66,7 +66,17 @@
 .crew-panel .calls li { list-style: none; margin: .1rem 0; display: flex; gap: .35rem; align-items: baseline; overflow-wrap: anywhere; }
 .crew-panel .calls .mark { flex: none; width: 1em; color: var(--pico-ins-color); }
 .crew-panel .calls .args { color: var(--pico-muted-color); }
+.crew-panel .fold, .crew-panel .strip-note { display: none; }
+.crew-panel .earlier { margin: 0 0 .4rem; font-size: .8rem; }
+.msg .specialists { display: block; font-size: .75rem; margin-top: .3rem; }
+.msg .specialists.shown { font-weight: bold; }
 @media (max-width: 900px) {
   .session-body { grid-template-columns: 1fr; }
-  .crew-panel { order: -1; position: static; max-height: 40vh; }
+  .crew-panel { order: -1; position: static; max-height: 40vh; margin: .5rem 0; padding: .4rem .75rem; }
+  .crew-panel h2 { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
+  .crew-panel .fold { display: inline; padding: 0 .3rem; margin: 0; width: auto; font-size: .85rem;
+    background: none; border: none; color: inherit; }
+  .crew-panel.folded .strip-note { display: inline; color: var(--pico-muted-color); font-weight: normal; }
+  .crew-panel.folded > :not(h2) { display: none; }
+  .crew-panel:not(.folded) h2 { margin-bottom: .5rem; }
 }

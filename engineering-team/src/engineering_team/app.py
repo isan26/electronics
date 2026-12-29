@@ -61,7 +61,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         return
     reply = reply if isinstance(reply, str) else str(reply)
     s.record.append("user", text)  # History is written without approval
-    s.record.append("assistant", reply)
+    s.record.append("assistant", reply, crew=track.saved())
     try:
         if s.project_id is not None:
             propose_memory(s.ws, llm_factory, text, reply)
@@ -190,7 +190,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec = SessionRecord.create(root, ws.folder, s.id)
         rec.data["notes"] = list(s.record.notes)
         for m in s.record.messages:
-            rec.append(m["role"], m["content"])
+            rec.append(m["role"], m["content"], crew=m.get("crew"))
         sessions[s.id] = _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
 

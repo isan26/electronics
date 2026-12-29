@@ -89,8 +89,12 @@ class SessionRecord:
         tmp.replace(self.path)
 
     # history
-    def append(self, role: str, content: str) -> None:
-        """Record one message in the Session state and its History file."""
+    def append(self, role: str, content: str, crew: dict | None = None) -> None:
+        """Record one message in the Session state and its History file.
+
+        A Lead reply may carry ``crew``: its Assignments ({lead_calls, assignments}) for the
+        Crew panel. Messages saved before Assignments were kept simply have no ``crew``.
+        """
         if self.data["history_file"] is None:
             day = dt.date.today().isoformat()
             name = f"{day}-{_slug(content)}-{self.id[:6]}.md"
@@ -99,7 +103,10 @@ class SessionRecord:
             hist = self.project_root / HISTORY / name
             hist.parent.mkdir(parents=True, exist_ok=True)
             hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
-        self.messages.append({"role": role, "content": content})
+        msg = {"role": role, "content": content}
+        if crew is not None:
+            msg["crew"] = crew
+        self.messages.append(msg)
         self.save()
         label = "User" if role == "user" else "Crew"
         with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:

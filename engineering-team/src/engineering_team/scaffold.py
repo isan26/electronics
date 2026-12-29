@@ -128,10 +128,10 @@ class DraftRecord:
         self.created = dt.datetime.now().isoformat(timespec="microseconds")
         self.title: str | None = None
 
-    def append(self, role: str, content: str) -> None:
+    def append(self, role: str, content: str, crew: dict | None = None) -> None:
         if self.title is None and content.strip():
             self.title = content.strip().splitlines()[0][:80]
-        self.messages.append({"role": role, "content": content})
+        self.messages.append({"role": role, "content": content} | ({"crew": crew} if crew is not None else {}))
 
     def save(self) -> None:
         pass
