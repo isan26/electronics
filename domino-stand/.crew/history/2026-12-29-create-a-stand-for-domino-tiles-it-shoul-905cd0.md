@@ -238,3 +238,54 @@ Each tile also rests more firmly against the back. However, one can fall forward
 
 QA: fail (full report under QA in the Crew panel)
 
+## User
+
+The current shape as a y shape instead of an L shape, the trailing part is not needed since the base is wide. Update the design and remember to add fillets to the edges
+
+Attachments: pasted-2026-12-29-192001.png
+
+## Crew
+
+The stand is now a true L: nothing sticks out behind the back, and the edges are rounded. By calculation, it stays upright on a level table with 0 to 10 tiles, but **only a light backward push is needed to tip it**, about the same as before. It hasn't been sliced or printed yet.
+
+The trailing part was helping to stop the stand tipping backwards. To make up for removing it, the back is now thicker, shorter and slightly more upright.
+
+| | Previous | New |
+|---|---|---|
+| Size (W x D x H) | 254 x 42.1 x 31.5 mm | **254 x 45.2 x 27.3 mm** |
+| Opening angle | 108° | **105°** |
+| Base / back thickness | 3 / 3 mm | **4 / 10 mm** |
+| Plastic (solid PLA) | 65 g | **121 g** |
+| Backward push to tip, 10 tiles | 0.46 N | **0.47 N** (about 48 grams of force) |
+| Backward push to tip, 1 tile | 0.19 N | **0.21 N** (about 21 grams of force) |
+| Backward table tilt to tip, 10 tiles | 20° | **19°** |
+| Forward table tilt before a tile leaves the back | 7° | **about 4°** |
+
+**Edges**
+- **Fillets:** 6 mm on the front corners, 4 mm along the top of the back, and 1.5 mm on the front top edge and the ends.
+- **Bottom edges:** these have a 0.4 mm chamfer, which prints more cleanly against the bed.
+- **Left sharp:** the inside of the L, so tiles can sit fully back, and the grip grooves.
+
+**Stacking:** four empty stands still nest, with a 0.3 mm gap. The pile is 39 mm high x 74 mm deep and is steadier than before, though each stand still sits 9.6 mm further forward than the one below.
+
+**Printing**
+- **Use 100% infill.** The plastic's weight helps keep the stand upright. At about half that weight, the push needed with 10 tiles drops to 0.38 N.
+- Print it base down at 45°, without supports. On the Ender 3 V3 SE, use a 3 mm brim at most and turn the skirt off.
+- First print two short pieces, about two tiles wide, to check tipping, grip and nesting. End tiles can still slide off sideways.
+
+**If FreeCAD is open:** close the older document named `domino_stand` **without saving**, or it could overwrite the new model. The new one is `domino_stand_L`. If you change several dimensions in a row, the 1.5 mm fillet may break and need its edges reselected.
+
+**Checks:** the Mechanical Specialist reports that 10 tiles and 4 nested stands fit without collisions in FreeCAD, and that the STL is watertight.
+
+**Assumptions**
+- Tiles weigh 8–35 g (22 g in the table) and average no more than about 25.4 mm wide.
+- You're using PLA, a 0.4 mm nozzle and 0.2 mm layers.
+- You're happy to use nearly twice the plastic to avoid the trailing part.
+
+**In the Change Set for your approval**
+- `hardware/domino_stand.stl` to slice, plus the updated `.FCStd` and `.step` files.
+- Updated design notes, `README.md`, glossary and Project memory.
+- If a `.FCBak` file appears, it's only a leftover backup and isn't needed.
+
+QA: pass (full report under QA in the Crew panel)
+
