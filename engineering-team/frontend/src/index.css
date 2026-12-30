@@ -142,16 +142,48 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   .banner { padding: .35rem .75rem; }
 }
 
-.grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--pico-spacing); }
-.card { margin: 0; min-height: 140px; display: flex; flex-direction: column; gap: .5rem; cursor: pointer;
-  transition: border-color .15s, box-shadow .15s; border: 1px solid transparent; }
-.card:hover, .card:focus-visible { border-color: var(--pico-primary); }
-.card h2 { font-size: 1.05rem; margin: 0; }
-.card p { margin: 0; flex: 1; color: var(--pico-muted-color); }
-.card small { color: var(--pico-muted-color); }
-.card.new { justify-content: center; align-items: center; background: var(--pico-primary-background); }
-.card.new h2 { color: var(--pico-primary-inverse); display: flex; align-items: center; gap: .4rem; }
-.pager { justify-content: center; gap: 1rem; margin-top: 1.5rem; }
+/* -- Project picker (ticket 23): heading with a lead line, equal-height cards, a dashed "New project"
+   card, Previous/Next pagination. The cards are <button>s, so Pico's button look is reset here. */
+.picker { max-width: 1120px; padding-top: 2.5rem; }
+.picker-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+  margin-bottom: 1.5rem; }
+.picker .page-title { font-size: 1.75rem; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+.picker-lead { margin: .25rem 0 0; color: var(--et-muted); }
+.picker-count { font-size: var(--et-text-sm); color: var(--et-muted); }
+.project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); grid-auto-rows: 1fr; gap: 1rem;
+  margin: 0; padding: 0; list-style: none; }
+.project-grid > li { list-style: none; margin: 0; padding: 0; display: flex; }
+.project-card { flex: 1; width: 100%; min-height: 176px; margin: 0; padding: 1.1rem; display: flex;
+  flex-direction: column; align-items: stretch; gap: .4rem; text-align: left; cursor: pointer;
+  font: inherit; font-size: var(--et-text-base); line-height: 1.55; color: var(--et-text);
+  background: var(--et-surface); border: 1px solid var(--et-border); border-radius: var(--et-radius-lg);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .05); transition: border-color .15s, box-shadow .15s; }
+.project-card:hover { border-color: var(--et-accent); box-shadow: var(--et-shadow); }
+.project-card:focus-visible { border-color: var(--et-accent); }
+.project-title { font-weight: 600; font-size: 1.07rem; line-height: 1.35; }
+.project-desc { color: var(--et-muted); font-size: var(--et-text-md); display: -webkit-box;
+  -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.project-meta { display: flex; align-items: center; gap: .5rem; font-size: var(--et-text-xs); color: var(--et-muted);
+  border-top: 1px solid var(--et-chip); padding-top: .65rem; margin-top: auto; }
+.project-folder { font-family: var(--pico-font-family-monospace); min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.project-last { margin-left: auto; flex: none; }
+.project-card.new-project { align-items: center; justify-content: center; gap: .6rem; text-align: center;
+  color: var(--et-accent); background: var(--et-subtle); border: 1.5px dashed var(--et-border-strong);
+  box-shadow: none; }
+.project-card.new-project:hover { border-color: var(--et-accent); background: var(--et-accent-soft); box-shadow: none; }
+.new-project-icon { width: 40px; height: 40px; border-radius: 999px; display: flex; align-items: center;
+  justify-content: center; background: var(--et-accent-soft); }
+.new-project-title { font-weight: 600; }
+.new-project-note { font-size: var(--et-text-sm); color: var(--et-muted); }
+.pager { display: flex; justify-content: center; align-items: center; gap: .5rem; margin-top: 1.75rem;
+  font-size: var(--et-text-md); color: var(--et-muted); }
+.pager-button { width: auto; height: 34px; margin: 0; padding: 0 .75rem; font: inherit; font-weight: 500;
+  color: var(--et-text); background: var(--et-surface); border: 1px solid var(--et-border);
+  border-radius: var(--et-radius); box-shadow: none; }
+.pager-button:hover:not(:disabled) { border-color: var(--et-accent); color: var(--et-accent); }
+.pager-button:disabled { color: var(--et-faint); opacity: 1; }
+/* -- end Project picker */
 .error { color: var(--pico-del-color); }
 
 .session { padding-top: .5rem; }
@@ -175,14 +207,6 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow);
   border-radius: var(--pico-border-radius); padding: .75rem; margin: 1rem 0; }
 .crew-panel h2 { font-size: 1rem; margin: 0 0 .5rem; }
-.crew-panel .member { border-top: 1px solid var(--pico-muted-border-color); padding: .4rem 0; margin: 0; }
-.crew-panel .member > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.crew-panel .member.idle > header strong { color: var(--pico-muted-color); font-weight: normal; }
-.crew-panel .status { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--pico-muted-color); }
-.crew-panel .status.working { color: var(--pico-primary); }
-.crew-panel .status.done { color: var(--pico-ins-color); }
-.crew-panel .assignment { margin: .3rem 0 .3rem .5rem; padding-left: .5rem; border-left: 2px solid var(--pico-primary-border); }
-.crew-panel .assignment.error, .crew-panel .assignment.stopped { border-left-color: var(--pico-del-color); }
 .crew-panel details { margin: .2rem 0; }
 .crew-panel details summary { font-size: .85rem; }
 .crew-panel details summary::after { margin-top: .1rem; }
@@ -203,6 +227,37 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   .crew-panel.folded > :not(h2) { display: none; }
   .crew-panel:not(.folded) h2 { margin-bottom: .5rem; }
 }
+
+/* ---- Crew panel: role icons, status dots, Assignment cards (ticket 24) ---- */
+.crew-panel .member { padding: .1rem 0; margin: 0; }
+.crew-panel .member > header { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border-radius: 8px; }
+.crew-panel .member > header strong { font-weight: 500; }
+.crew-panel .member[data-state="idle"] > header strong { color: var(--et-muted); font-weight: 400; }
+.crew-panel .role-icon { flex: none; color: var(--et-text); }
+.crew-panel .member[data-state="idle"] .role-icon { color: var(--et-faint); }
+.crew-panel .member > header .state { margin-left: auto; font-size: var(--et-text-xs); color: var(--et-muted); }
+.crew-panel .member > header .dot { margin-left: auto; }
+.crew-panel .member > header .state + .dot { margin-left: 0; }
+.crew-panel .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--et-faint); }
+.crew-panel .dot[data-state="working"] { background: var(--et-accent); animation: et-pulse 1.4s ease-in-out infinite; }
+.crew-panel .dot[data-state="waiting"] { background: var(--et-warn); }
+.crew-panel .dot[data-state="done"] { background: var(--et-ok); }
+.crew-panel .dot[data-state="error"], .crew-panel .dot[data-state="stopped"] { background: var(--et-error); }
+@keyframes et-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .crew-panel .dot[data-state="working"] { animation: none; } }
+.crew-panel details.assignment { margin: .25rem 0 .5rem; padding: .5rem .65rem; border: 1px solid var(--et-border);
+  border-radius: 10px; background: var(--et-surface); }
+.crew-panel details.assignment[open] { background: var(--et-subtle); }
+.crew-panel details.assignment > summary { display: flex; align-items: center; gap: .45rem; font-size: var(--et-text-sm);
+  font-weight: 500; line-height: 1.35; }
+.crew-panel details.assignment > summary > span:not(.dot) { flex: 1; min-width: 0; }
+.crew-panel details.assignment > summary::after { flex: none; margin-left: auto; }
+.crew-panel details.assignment[open] > summary { margin-bottom: .35rem; }
+.crew-panel .task p { margin-bottom: .35rem; }
+.crew-panel .calls .mark { align-self: flex-start; margin-top: .15em; }
+.crew-panel .calls code { white-space: nowrap; background: none; padding: 0; font-size: inherit; color: var(--et-text); }
+.crew-panel details.answer { margin: .3rem 0 0; }
+.crew-panel details.answer > summary { color: var(--et-accent); font-weight: 500; font-size: var(--et-text-sm); }
 
 /* -- Chat messages and cards (ticket 22): user bubbles, unboxed Lead replies, the shared card frame
    (Question and Change Set cards), badges, and the Change Set's file rows and diffs. */
