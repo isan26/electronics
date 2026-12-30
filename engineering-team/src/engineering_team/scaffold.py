@@ -38,6 +38,8 @@ class ScaffoldWorkspace(ProjectWorkspace):
         super().__init__(projects_root, app_dir)
         self.folder: str | None = None
         self.staging_dir = Path(tempfile.mkdtemp(prefix="engineering-team-new-"))
+        # The draft Session's Attachments: not inside staging_dir, which a cleared Change Set removes.
+        self.attachments_dir = Path(tempfile.mkdtemp(prefix="engineering-team-attach-"))
 
     def resolve(self, path: str | None) -> Path:
         target = super().resolve(path)
@@ -58,8 +60,18 @@ class ScaffoldWorkspace(ProjectWorkspace):
             return super().search(query, "README.md")
         return super().search(query, path)
 
+    def adopt_attachments(self, target: Path) -> None:
+        """Move the draft's Attachments to `target` (the new Project's folder for this Session)."""
+        if self.attachments_dir.is_dir():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(self.attachments_dir), str(target))
+
+    def drop_attachments(self) -> None:
+        shutil.rmtree(self.attachments_dir, ignore_errors=True)
+
     def discard(self) -> None:
         shutil.rmtree(self.staging_dir, ignore_errors=True)
+        self.drop_attachments()
 
 
 class _NewProjectArgs(BaseModel):
