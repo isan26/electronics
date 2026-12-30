@@ -436,29 +436,40 @@ def load_qa_report(staging: Path) -> str | None:
 
 # -- memory summariser -------------------------------------------------------
 
-MEMORY_PROMPT = """You keep two short markdown files of lasting facts (not transcripts):
-- Memory: decisions, facts and preferences about THIS electronics Project.
-- Workshop Profile: facts about the user's workshop that hold for every Project: equipment,
-  3D printers and their bed sizes, nozzles, tools, stock boards and parts, filament, standing
-  preferences (units, assembly style). Anything that would still be true in the user's next Project.
-Given both files and the latest exchange, decide whether either should change.
-Route each fact by kind: a workshop fact goes to the Workshop Profile and NOT to Memory; a fact about
-this Project goes to Memory. This holds for answers to the Crew's Questions (e.g. the printer's bed
-size is a workshop fact) and for facts the user mentions in passing (e.g. "I just got a P1S",
-"my bed is actually 256 mm").
+MEMORY_PROMPT = """You keep three short files of lasting facts (not transcripts):
+- Memory (markdown): decisions, facts and preferences about THIS electronics Project.
+- Workshop Profile (markdown): the user's standing preferences and other facts about their workshop
+  that hold for every Project but are not things they own (units, assembly style, habits).
+- Inventory (CSV, header name,value,notes): everything the user owns: components, boards, modules,
+  tools, 3D printers (with their bed sizes and nozzles in notes), filament and other materials.
+Given the three files and the latest exchange, decide whether any should change.
+Route each fact by kind: a thing the user owns (or no longer owns) goes to the Inventory; any other
+workshop fact goes to the Workshop Profile; a workshop fact goes to the Workshop Profile and NOT to Memory,
+and an owned thing goes to the Inventory and NOT to either markdown file; a fact about this Project
+goes to Memory. This holds for answers to the Crew's Questions (e.g. the printer's bed size belongs in
+that printer's Inventory notes) and for facts the user mentions in passing (e.g. "I just got a P1S",
+"I just bought ten BC547s", "I only want through-hole from now on").
 Keep one line per fact: when a new fact contradicts or updates a line, replace that line instead of
 adding a second one; keep the Workshop Profile's headings and every unrelated line as they are.
-Reply exactly NO_CHANGE if neither file should change. Otherwise reply with only the file(s) that
+Inventory rules: one row per name and value; merge an Item into the matching row instead of adding a
+second one (put a difference that matters, such as the package, into the name, e.g. LM358 (SOIC-8));
+remove the row of an Item the user has run out of; put quantity, package, location, specs and
+anything else in notes as free text; leave value blank when it doesn't apply; keep every other row
+as it is. Quote a field that contains a comma, a quote or a newline.
+Reply exactly NO_CHANGE if no file should change. Otherwise reply with only the file(s) that
 change, each complete, in this format:
 <memory>
 complete new Memory file
 </memory>
 <workshop>
 complete new Workshop Profile file
-</workshop>"""
+</workshop>
+<inventory>
+complete new Inventory CSV, header row first
+</inventory>"""
 
 MEMORY = ".crew/memory.md"
-_BLOCK_RE = {tag: re.compile(rf"<{tag}>(.*?)</{tag}>", re.S) for tag in ("memory", "workshop")}
+_BLOCK_RE = {tag: re.compile(rf"<{tag}>(.*?)</{tag}>", re.S) for tag in ("memory", "workshop", "inventory")}
 
 
 def _current(ws: ProjectWorkspace, cs: ChangeSet, path: str, on_disk: str | None) -> str:
@@ -472,7 +483,7 @@ def _current(ws: ProjectWorkspace, cs: ChangeSet, path: str, on_disk: str | None
 
 
 def parse_memory_reply(out: str) -> dict[str, str]:
-    """{'memory'|'workshop': new content} for each well-formed block; anything else is no change."""
+    """{'memory'|'workshop'|'inventory': new content} for each well-formed block; anything else is no change."""
     found = {}
     for tag, rx in _BLOCK_RE.items():
         blocks = rx.findall(out)
@@ -495,8 +506,10 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
             f"{q['number']}. {q['text']} (asked by {q['asked_by']}"
             + (f"; suggested default: {q['default']}" if q.get("default") else "") + ")" for q in answered)
             + f"\nThe user's answer: {answered[0]['answer']}\n\n")
+    inventory = _current(ws, cs, INVENTORY_PATH, read_inventory_text(ws.app_dir)) if ws.app_dir else None
     shown_profile = ("" if profile is None else
-                     f"Current Workshop Profile:\n{profile.strip() or '(empty)'}\n\n")
+                     f"Current Workshop Profile:\n{profile.strip() or '(empty)'}\n\n"
+                     f"Current Inventory (CSV):\n{inventory.strip() or ','.join(COLUMNS)}\n\n")
     out = llm_factory("Memory").call([
         {"role": "system", "content": MEMORY_PROMPT},
         {"role": "user", "content": f"Current Memory:\n{current or '(empty)'}\n\n{shown_profile}"
@@ -510,6 +523,12 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
     if profile is not None and "workshop" in new and new["workshop"].strip() != profile.strip():
         cs.propose(WORKSHOP_PATH, new["workshop"])
         staged = True
+    if inventory is not None and "inventory" in new and new["inventory"].strip() != inventory.strip():
+        try:
+            cs.propose(INVENTORY_PATH, new["inventory"])  # validates the CSV
+            staged = True
+        except PathRefused:
+            pass  # an invalid Inventory is no change
     return staged
 
 
