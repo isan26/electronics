@@ -100,6 +100,7 @@ class SessionRecord:
 
         A Lead reply may carry ``crew``: its Assignments ({lead_calls, assignments}) for the
         Crew panel. Messages saved before Assignments were kept simply have no ``crew``.
+        Each message records the time it was saved (``at``, local ISO time).
         A reply the user stopped is saved with ``stopped: True``. A reply that raised Questions
         carries ``questions``: [{number, text, asked_by, default}] (default may be None).
         A user message may carry ``attachments``: its Attachment records (see attachments.py);
@@ -114,7 +115,7 @@ class SessionRecord:
             hist = self.project_root / HISTORY / name
             hist.parent.mkdir(parents=True, exist_ok=True)
             hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
-        msg = {"role": role, "content": content}
+        msg = {"role": role, "content": content, "at": dt.datetime.now().isoformat(timespec="seconds")}
         if crew is not None:
             msg["crew"] = crew
         if stopped:
