@@ -1,28 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
-import StlViewer from "./StlViewer";
-import Markdown from "./Markdown";
-import { Check, Minus, Plus, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import TopBar from "./TopBar";
 import IconButton from "./IconButton";
 import PastSessions, { type Summary } from "./PastSessions";
 import { Banner, ToolBanner } from "./Banner";
 import MessageBox from "./MessageBox";
 import Welcome from "./Welcome";
+import QuestionCard, { type Question } from "./QuestionCard";
+import ChangeSetCard, { type Change, type ChangeSetItem, type GitFile, type Verification } from "./ChangeSetCard";
+import { LeadReply, UserMessage } from "./Messages";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
-  | { kind: "user" | "assistant"; id: string; text: string; crew?: CrewState; stopped?: boolean }
+  | { kind: "user" | "assistant"; id: string; text: string; at?: string; crew?: CrewState; stopped?: boolean }
   | { kind: "questions"; id: string; questions: Question[] }
-  | { kind: "changes"; id: string; message: string; changes: Change[]; state: "open" | "applied" | "rejected"; uncommitted?: GitFile[]; verification?: Verification | null; qa_report?: string | null };
+  | ChangeSetItem;
 
-type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
-  check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
-// A Question the Lead or a Specialist raised instead of guessing; default is null when there is none.
-type Question = { number: number; text: string; asked_by: string; default: string | null };
-type GitFile = { status: string; path: string };
-type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
-type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
+type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -57,7 +52,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     setReadOnly(v.read_only);
     setCreated(v.created);
     const xs: Item[] = v.messages.flatMap((m, n): Item[] => [
-      { kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
+      { kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content, at: m.at,
         crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped },
       ...(m.questions?.length ? [{ kind: "questions" as const, id: `h${n}-q`, questions: m.questions }] : []),
     ]);
@@ -169,7 +164,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
             setItems((xs) =>
               xs.some((x) => x.id === event.messageId)
                 ? xs.map((x) => (x.id === event.messageId && x.kind === "assistant" ? { ...x, text: x.text + event.delta } : x))
-                : [...xs, { kind: "assistant", id: event.messageId, text: event.delta }],
+                : [...xs, { kind: "assistant", id: event.messageId, text: event.delta, at: new Date().toISOString() }],
             );
           },
           onCustomEvent: ({ event }) => {
@@ -185,7 +180,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
               setItems((xs) =>
                 xs.some((x) => x.id === rid)
                   ? xs.map((x) => (x.id === rid && x.kind === "assistant" ? { ...x, text: `${x.text}\n\n${note}`, stopped: true } : x))
-                  : [...xs, { kind: "assistant", id: rid, text: note, stopped: true }],
+                  : [...xs, { kind: "assistant", id: rid, text: note, stopped: true, at: new Date().toISOString() }],
               );
             }
           },
@@ -236,61 +231,16 @@ export default function Session({ project: initial, onBack, onWorkshop }:
               answered={items.slice(n + 1).some((x) => x.kind === "user")}
               changeSetOpen={!!open} disabled={busy || !!open || readOnly} onDefaults={() => acceptDefaults(it.questions)} />
           ) : it.kind === "changes" ? (
-            <article key={it.id} className="changeset">
-              <header><strong>Change Set — {it.state === "open" ? it.message : it.state}</strong></header>
-              {it.verification && it.verification.checks.length > 0 && (
-                <div className={it.verification.ok ? "verdict ok" : "verdict fail"}>
-                  <strong>Verification: {it.verification.ok ? "pass" : "FAIL"}</strong>
-                  <ul>{it.verification.checks.map((c) => (
-                    <li key={c.name} className={`check ${c.status === "pass" ? "ok" : c.status === "fail" ? "fail" : "skip"}`}>
-                      <CheckMark status={c.status === "pass" ? "ok" : c.status === "fail" ? "fail" : "skip"} /> {c.name}
-                      {c.messages.length > 0 && <ul>{c.messages.map((m, n) => <li key={n}>{m}</li>)}</ul>}
-                    </li>))}</ul>
-                </div>
-              )}
-              {it.qa_report && (
-                <details className="qa-report" open={it.state === "open"}>
-                  <summary><strong>QA report</strong></summary>
-                  <Markdown text={it.qa_report} />
-                </details>
-              )}
-              {it.changes.map((c) => (
-                <details key={c.path} open={it.state === "open"}>
-                  <summary>{c.action} {c.path}
-                    {c.check && <span className={c.check.ok ? "check ok" : "check fail"}>
-                      {" "}<CheckMark status={c.check.ok ? "ok" : "fail"} />{c.check.ok ? " Parametric Model" : ` failing: ${c.check.problems.join("; ")}`}</span>}
-                  </summary>
-                  {c.preview === "stl" && it.state === "open" && sessionId &&
-                    <StlViewer url={`/api/sessions/${sessionId}/staged/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
-                  {c.preview === "kicad" && it.state === "open" && sessionId &&
-                    <KicadPreview url={`/api/sessions/${sessionId}/preview/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
-                  {c.diff !== null ? <pre className="diff">{c.diff.split("\n").map((l, n) => (
-                    <span key={n} className={l.startsWith("+") ? "add" : l.startsWith("-") ? "del" : ""}>{l}{"\n"}</span>
-                  ))}</pre> : <p>(binary file, no text diff)</p>}
-                </details>
-              ))}
-              {it.state === "open" && !readOnly && (
-                <div className="decide">
-                  <button disabled={busy} onClick={() => decide(it, "approved")}>Approve</button>
-                  <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for rejecting (optional)" />
-                  <button className="secondary" disabled={busy} onClick={() => decide(it, "rejected")}>Reject</button>
-                </div>
-              )}
-              {it.uncommitted && (
-                <div className="uncommitted">
-                  Uncommitted in git{it.uncommitted.length ? ":" : ": none"}
-                  <ul>{it.uncommitted.map((f) => <li key={f.path}><code>{f.status}</code> {f.path}</li>)}</ul>
-                </div>
-              )}
-            </article>
+            <ChangeSetCard key={it.id} card={it} sessionId={sessionId} readOnly={readOnly} busy={busy}
+              reason={reason} onReason={setReason} onDecide={(d) => decide(it, d)} />
+          ) : it.kind === "user" ? (
+            <UserMessage key={it.id} text={it.text} />
           ) : (
-            <div key={it.id} className={`msg ${it.kind}${it.stopped ? " stopped" : ""}`}>
-              {it.kind === "assistant" ? <Markdown text={it.text} /> : it.text}
-              {it.kind === "assistant" && it.crew && it.id !== latestReply?.id && (
-                <a href="#" className={`specialists${picked === it.id ? " shown" : ""}`}
-                  onClick={(e) => { e.preventDefault(); setPicked(it.id); }}>Specialists</a>
-              )}
-            </div>
+            <LeadReply key={it.id} text={it.text} at={it.at} stopped={it.stopped}
+              extra={it.crew && it.id !== latestReply?.id && (
+                <> · <a href="#" className={`specialists${picked === it.id ? " shown" : ""}`}
+                  onClick={(e) => { e.preventDefault(); setPicked(it.id); }}>Specialists</a></>
+              )} />
           ),
         )}
         {error && <p className="error">{error}</p>}
@@ -322,50 +272,4 @@ function shortDate(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
   const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year });
-}
-
-// The Questions of one reply, numbered, with who asked and the suggested default.
-// Answered once the user has sent a message after it (by typing, or with the button).
-// While a Change Set is open the chat box is locked (sending would discard it), so the card
-// says to decide on the Change Set first; the Questions stay open after the decision.
-function QuestionCard({ questions, answered, changeSetOpen, disabled, onDefaults }:
-  { questions: Question[]; answered: boolean; changeSetOpen: boolean; disabled: boolean; onDefaults: () => void }) {
-  const allDefaults = questions.every((q) => q.default);
-  return (
-    <article className={`questions${answered ? " answered" : ""}`}>
-      <header><strong>{questions.length === 1 ? "Question" : "Questions"}{answered ? " — answered" : " — waiting for your answer"}</strong></header>
-      <ol>{questions.map((q) => (
-        <li key={q.number} value={q.number}>
-          {q.text} <small className="asked-by">asked by {q.asked_by}</small>
-          <div className="default">{q.default ? <>Suggested default: <strong>{q.default}</strong></> : <em>No suggested default</em>}</div>
-        </li>))}</ol>
-      {!answered && (
-        <footer>
-          {changeSetOpen
-            ? <small className="decide-first"><strong>First approve or reject the Change Set below</strong>, then answer here in the chat box, by number. These Questions stay open until you answer.</small>
-            : <small>Answer in the chat box, by number.</small>}
-          <button disabled={disabled || !allDefaults} onClick={onDefaults}
-            title={allDefaults ? undefined : "Every Question needs a default for this"}>Use suggested defaults</button>
-        </footer>
-      )}
-    </article>
-  );
-}
-
-// A schematic or PCB image rendered by kicad-cli; says why when it can't be shown.
-function KicadPreview({ url }: { url: string }) {
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setError(null);
-    fetch(url, { method: "GET" }).then(async (r) => {
-      if (!r.ok) setError((await r.json().catch(() => ({}))).detail ?? "Preview unavailable.");
-    }).catch(() => setError("Preview unavailable."));
-  }, [url]);
-  return error ? <p className="preview-missing">{error}</p> : <img className="kicad-preview" src={url} alt="KiCad preview" />;
-}
-
-// A pass/fail/not-checked mark for verification checks and Parametric Model checks.
-function CheckMark({ status }: { status: "ok" | "fail" | "skip" }) {
-  const Icon = status === "ok" ? Check : status === "fail" ? X : Minus;
-  return <Icon size={14} className="check-mark" aria-label={status === "ok" ? "pass" : status === "fail" ? "fail" : "not checked"} />;
 }

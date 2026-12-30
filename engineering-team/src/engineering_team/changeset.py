@@ -106,7 +106,8 @@ class ChangeSet:
                     old.splitlines(True), new.splitlines(True),
                     fromfile="/dev/null" if action == "add" else f"a/{rel}",
                     tofile="/dev/null" if action == "delete" else f"b/{rel}"))
-            item = {"path": rel, "action": action, "diff": diff}
+            added, removed = _counts(diff) if diff is not None else (None, None)
+            item = {"path": rel, "action": action, "diff": diff, "added": added, "removed": removed}
             if action != "delete" and rel.lower().endswith(".fcstd"):
                 from .cad import check_parametric
                 item["check"] = check_parametric(self.dir / "files" / rel)
@@ -150,6 +151,14 @@ class ChangeSet:
             shutil.rmtree(backup, ignore_errors=True)
         self.clear()
         return sorted(entries)
+
+
+def _counts(diff: str) -> tuple[int, int]:
+    """Lines added and removed by a unified diff; the ---/+++ file headers come before the first hunk."""
+    lines = diff.splitlines()
+    first = next((n for n, ln in enumerate(lines) if ln.startswith("@@")), len(lines))
+    lines = [ln for ln in lines[first:] if not ln.startswith("@@")]
+    return sum(ln.startswith("+") for ln in lines), sum(ln.startswith("-") for ln in lines)
 
 
 def _text(p: Path) -> str | None:

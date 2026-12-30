@@ -188,25 +188,14 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 
 .session { padding-top: .5rem; }
 .chat { display: flex; flex-direction: column; gap: 0.75rem; margin: 1rem 0; }
-.msg { padding: 0.5rem 0.9rem; border-radius: var(--pico-border-radius); max-width: 80ch; }
-.msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--et-user-bg); color: var(--et-user-text); }
-.msg.assistant { align-self: flex-start; background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); }
-.msg.stopped { border-left: 3px solid var(--pico-del-color); }
 .markdown > :last-child { margin-bottom: 0; }
 .markdown pre { padding: .75rem; overflow-x: auto; }
 .markdown table { font-size: .9em; }
 .tool { font-family: var(--pico-font-family-monospace); font-size: 0.8em; color: var(--pico-muted-color); }
-.changeset { margin: 0.5rem 0; }
-.diff { overflow-x: auto; font-size: 0.8em; padding: 0.5rem; }
-.diff .add { color: var(--et-ok-text); } .diff .del { color: var(--et-error); }
-.decide { display: flex; gap: 0.5rem; margin-top: 0.5rem; } .decide > * { margin: 0; width: auto; } .decide input { flex: 1; }
 .check-mark { vertical-align: -2px; }
-.check.ok { color: var(--pico-ins-color); } .check.fail { color: var(--pico-del-color); font-weight: 600; } .check.skip { color: var(--pico-muted-color); }
 .stl { width: 100%; height: 320px; margin: 0.5rem 0; }
 .kicad-preview { width: 100%; max-height: 480px; object-fit: contain; background: #fff; margin: 0.5rem 0; }
 .preview-missing { color: var(--pico-muted-color); font-style: italic; }
-.verdict { border: 1px solid var(--pico-muted-border-color); padding: .4em .8em; margin: .4em 0; border-radius: var(--pico-border-radius); }
-.verdict.ok { border-color: var(--pico-ins-color); } .verdict.fail { border-color: var(--pico-del-color); }
 
 /* Session: chat beside the Crew panel; the panel moves above the chat on narrow windows. */
 .session-body { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--pico-spacing); align-items: start; }
@@ -225,8 +214,6 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .crew-panel .calls .args { color: var(--pico-muted-color); }
 .crew-panel .fold, .crew-panel .strip-note { display: none; }
 .crew-panel .earlier { margin: 0 0 .4rem; font-size: .8rem; }
-.msg .specialists { display: block; font-size: .75rem; margin-top: .3rem; }
-.msg .specialists.shown { font-weight: bold; }
 @media (max-width: 900px) {
   .session-body { grid-template-columns: 1fr; }
   .crew-panel { order: -1; position: static; max-height: 40vh; margin: .5rem 0; padding: .4rem .75rem; }
@@ -237,16 +224,6 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   .crew-panel.folded > :not(h2) { display: none; }
   .crew-panel:not(.folded) h2 { margin-bottom: .5rem; }
 }
-
-/* Question card: what the Crew needs from the user before it goes on. */
-.questions { margin: .5rem 0; border-left: 3px solid var(--pico-primary); }
-.questions.answered { border-left-color: var(--pico-muted-border-color); opacity: .8; }
-.questions ol { margin-bottom: 0; }
-.questions .asked-by { color: var(--pico-muted-color); }
-.questions .default { font-size: .9em; color: var(--pico-muted-color); }
-.questions footer { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
-.questions footer button { width: auto; margin: 0; }
-.questions .decide-first { color: var(--pico-color); }
 
 /* ==== Ticket 21: message box pinned to the bottom of the chat column, and the empty-Session welcome. ==== */
 /* The Session fills the window below the top bar and banners; the chat grows, the box sticks to the bottom. */
@@ -325,3 +302,109 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .crew-panel .calls code { white-space: nowrap; background: none; padding: 0; font-size: inherit; color: var(--et-text); }
 .crew-panel details.answer { margin: .3rem 0 0; }
 .crew-panel details.answer > summary { color: var(--et-accent); font-weight: 500; font-size: var(--et-text-sm); }
+
+/* -- Chat messages and cards (ticket 22): user bubbles, unboxed Lead replies, the shared card frame
+   (Question and Change Set cards), badges, and the Change Set's file rows and diffs. */
+.chat { gap: 1.4rem; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.link-button { display: inline-flex; align-items: center; gap: .3rem; width: auto; margin: 0; padding: 0; border: 0;
+  background: none; box-shadow: none; color: var(--et-accent); font-size: var(--et-text-sm); font-weight: 500; cursor: pointer; }
+.link-button:hover { color: var(--et-accent-hover); background: none; }
+
+.msg-user { align-self: flex-end; max-width: 72%; display: flex; flex-direction: column; align-items: flex-end; gap: .5rem; }
+.msg.user { padding: .6rem .9rem; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; overflow-wrap: anywhere;
+  background: var(--et-user-bg); color: var(--et-user-text); }
+.msg.assistant { display: flex; gap: .75rem; min-width: 0; }
+.lead-avatar { flex: none; width: 30px; height: 30px; border-radius: 999px; display: inline-flex; align-items: center;
+  justify-content: center; background: var(--et-accent-soft); color: var(--et-accent); }
+.lead-content { flex: 1; min-width: 0; }
+.lead-meta { font-size: var(--et-text-sm); color: var(--et-muted); margin-bottom: .1rem; line-height: 30px; }
+.lead-meta strong { color: var(--et-text); font-weight: 600; }
+.lead-meta .specialists { color: var(--et-accent); }
+.lead-meta .specialists.shown { font-weight: 600; }
+.lead-content .markdown > :first-child { margin-top: 0; }
+.lead-content .markdown p, .lead-content .markdown ul, .lead-content .markdown ol { margin-bottom: .6rem; }
+.lead-content .markdown code { font-size: .875em; padding: .05rem .3rem; border-radius: 4px; }
+.lead-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+
+.badge { display: inline-flex; align-items: center; gap: .35rem; padding: .1rem .6rem; border-radius: 999px;
+  font-size: var(--et-text-sm); line-height: 1.6; white-space: nowrap; }
+.badge.ok { background: var(--et-ok-bg); color: var(--et-ok-text); }
+.badge.error { background: var(--et-error-bg); color: var(--et-error); }
+.badge.warn { background: var(--et-warn-bg); color: var(--et-mod); font-weight: 500; }
+.badge.neutral { background: var(--et-chip); color: var(--et-muted); }
+.check-mark { flex: none; vertical-align: -2px; }
+.check-mark.ok { color: var(--et-ok-text); } .check-mark.fail { color: var(--et-error); } .check-mark.skip { color: var(--et-muted); }
+
+.card-frame { margin: 0 0 0 42px; background: var(--et-surface); border: 1px solid var(--et-border);
+  border-radius: var(--et-radius-lg); overflow: hidden; font-size: var(--et-text-md); }
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .7rem 1rem; border-bottom: 1px solid var(--et-border); }
+.card-icon { display: inline-flex; color: var(--et-accent); }
+.card-title { font-weight: 600; font-size: var(--et-text-base); }
+.card-meta { color: var(--et-muted); }
+.card-status { margin-left: auto; display: inline-flex; align-items: center; font-size: var(--et-text-xs); color: var(--et-muted); }
+.card-body { min-width: 0; }
+.card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .6rem; padding: .6rem 1rem;
+  background: var(--et-subtle); border-top: 1px solid var(--et-border); }
+.card-foot > button { width: auto; height: 2.25rem; margin: 0; padding: 0 .9rem; font-size: var(--et-text-md); font-weight: 500; }
+.card-foot > button:not(.outline) { font-weight: 600; }
+.card-foot > button.outline { --pico-color: var(--et-text); --pico-background-color: var(--et-surface);
+  --pico-border-color: var(--et-border-strong); color: var(--pico-color); background: var(--pico-background-color); }
+.card-foot > button.outline:hover:not(:disabled) { --pico-background-color: var(--et-chip); }
+.card-note { margin-right: auto; color: var(--et-muted); font-size: var(--et-text-sm); flex: 1 1 14rem; }
+
+.questions.answered { opacity: .75; }
+.questions.answered .card-icon { color: var(--et-ok-text); }
+.questions .decide-first { color: var(--et-text); }
+.question-list { list-style: none; margin: 0; padding: .4rem 1rem; }
+.question-list li { list-style: none; display: flex; gap: .75rem; padding: .4rem 0; margin: 0; }
+.question-number { flex: none; width: 22px; height: 22px; border-radius: 999px; background: var(--et-chip);
+  font-size: var(--et-text-xs); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; margin-top: .1rem; }
+.question-text { font-weight: 500; font-size: var(--et-text-base); }
+.question-meta { font-size: var(--et-text-sm); color: var(--et-muted); }
+.question-meta strong { color: var(--et-text); font-weight: 500; }
+
+.changeset .card-status { font-size: var(--et-text-sm); }
+.cs-state { display: inline-flex; align-items: center; gap: .35rem; }
+.cs-state.ok { color: var(--et-ok-text); } .cs-state.rejected { color: var(--et-muted); }
+.cs-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; padding: .7rem 1rem; border-bottom: 1px solid var(--et-border); }
+.cs-report-toggle { margin-left: auto; }
+.cs-problems { margin: 0; padding: .5rem 1rem .5rem 2rem; border-bottom: 1px solid var(--et-border); color: var(--et-error); font-size: var(--et-text-sm); }
+.cs-problems li { margin: 0; }
+.cs-report { padding: .6rem 1rem; border-bottom: 1px solid var(--et-border); background: var(--et-subtle); font-size: var(--et-text-sm); }
+.cs-files { list-style: none; margin: 0; padding: 0; }
+.cs-file { list-style: none; margin: 0; border-bottom: 1px solid var(--et-border); }
+.cs-file:last-child { border-bottom: 0; }
+.cs-row { display: flex; align-items: center; }
+.cs-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; width: auto; margin: 0; padding: .5rem 1rem;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; color: var(--et-text); text-align: left;
+  font-family: var(--pico-font-family-monospace); font-size: var(--et-text-sm); }
+.cs-toggle:hover, .cs-file.open .cs-toggle { background: var(--et-subtle); }
+.cs-toggle:focus-visible { outline-offset: -2px; }
+.cs-letter { flex: none; width: 1.1rem; font-weight: 600; }
+.cs-letter.add { color: var(--et-ok-text); } .cs-letter.change { color: var(--et-mod); } .cs-letter.delete { color: var(--et-error); }
+.cs-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-counts { margin-left: auto; display: inline-flex; gap: .4rem; font-size: var(--et-text-xs); }
+.cs-counts .add { color: var(--et-ok-text); } .cs-counts .del { color: var(--et-error); }
+.cs-binary { color: var(--et-muted); font-family: var(--et-font); }
+.cs-chevron { flex: none; color: var(--et-muted); }
+.cs-preview-link { flex: none; padding: 0 1rem 0 .25rem; }
+.cs-detail { border-top: 1px solid var(--et-border); }
+.cs-detail > .stl, .cs-detail > .kicad-preview, .cs-detail > .preview-missing { margin: .5rem 1rem; width: calc(100% - 2rem); }
+.cs-detail > .cs-nodiff, .cs-detail > .cs-check-fail { margin: .5rem 1rem; font-size: var(--et-text-sm); color: var(--et-muted); }
+.cs-detail > .cs-check-fail { color: var(--et-error); }
+.cs-uncommitted { padding: .6rem 1rem; border-top: 1px solid var(--et-border); font-size: var(--et-text-sm); color: var(--et-muted); }
+.cs-uncommitted ul { margin: .3rem 0 0; }
+.cs-uncommitted li { margin: 0; }
+.card-foot > .cs-reason { flex: 1 1 12rem; min-width: 0; width: auto; margin: 0; height: 2.25rem; padding-block: 0; font-size: var(--et-text-md); }
+.card-foot > button.outline.cs-reject { --pico-color: var(--et-error); }
+.diff { margin: 0; padding: .4rem 0; border-radius: 0; overflow-x: auto; background: var(--et-surface);
+  font-size: .78rem; line-height: 1.6; }
+.diff > span { display: block; padding: 0 1rem; min-width: max-content; }
+.diff .hunk { color: var(--et-muted); }
+.diff .add { background: var(--et-ok-bg); color: var(--et-ok-text); }
+.diff .del { background: var(--et-error-bg); color: var(--et-error); }
+@media (max-width: 560px) {
+  .card-frame { margin-left: 0; }
+  .msg-user { max-width: 90%; }
+}

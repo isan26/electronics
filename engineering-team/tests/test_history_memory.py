@@ -110,3 +110,15 @@ def test_picker_last_session_date_reflects_history(projects_root, make_client):
     assert c.get("/api/projects/widget").json()["last_session"] is None
     send(c, start(c), "hello")
     assert c.get("/api/projects/widget").json()["last_session"] == dt.date.today().isoformat()
+
+
+def test_reopened_messages_carry_their_time(projects_root, make_client):
+    """Each saved message has the time it was recorded (for "Lead · 15:07" on a reopened Session)."""
+    project(projects_root)
+    c = make_client(StubLLM(responses=["R1 is 330 ohm."]))
+    sid = start(c)
+    before = dt.datetime.now().replace(microsecond=0)  # saved to the second
+    send(c, sid, "What is R1?")
+    msgs = c.get(f"/api/sessions/{sid}").json()["messages"]
+    times = [dt.datetime.fromisoformat(m["at"]) for m in msgs]
+    assert len(times) == 2 and all(before <= t <= dt.datetime.now() for t in times)
