@@ -6,7 +6,7 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from urllib.parse import unquote
 
-PAGE_SIZE = 12  # cards per page, counting the "Create new project" card
+PAGE_SIZE = 12  # cards per page, counting the "New project" card
 EXCLUDED = {"docs", "engineering-team"}
 _HISTORY_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 _LINK = re.compile(r"\[([^\]]+)\]\(\s*(<[^>]+>|[^)\s]+)")
@@ -90,6 +90,7 @@ class ProjectCatalog:
         return {
             "page": page,
             "pages": pages,
+            "total": len(projects),
             "page_size": PAGE_SIZE,
             "include_new_project_card": page == 1,
             "has_previous": page > 1,

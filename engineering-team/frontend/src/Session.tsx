@@ -303,11 +303,17 @@ export default function Session({ project: initial, onBack, onWorkshop }:
       </div>
       </div>
       <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
-        onLatest={() => setPicked(null)} />
+        onLatest={() => setPicked(null)} waiting={shown ? [] : waitingOn(items)} />
       </div>
     </main>
     </>
   );
+}
+
+// Who asked the Questions still open: those with no user message after them.
+function waitingOn(items: Item[]): string[] {
+  return items.flatMap((it, n) => it.kind === "questions" && !items.slice(n + 1).some((x) => x.kind === "user")
+    ? it.questions.map((q) => q.asked_by) : []);
 }
 
 // "29 Dec" for a Session started this year, "29 Dec 2025" otherwise.

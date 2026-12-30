@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Box, Check, ChevronDown, ChevronRight, CircuitBoard, Code, Cpu, Search, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import Markdown from "./Markdown";
 
 // The Crew panel: the Lead, the six Specialists and QA, with the current reply's Assignments.
@@ -16,6 +16,8 @@ export const fromSaved = (c: SavedCrew): CrewState => ({ lead: "done", leadCalls
 
 export const emptyCrew: CrewState = { lead: "idle", leadCalls: [], assignments: [] };
 const MEMBERS = ["Lead", "Electronics", "Firmware", "Research", "Mechanical", "PCB", "QA"];
+const ICONS: Record<string, LucideIcon> = { Lead: Users, Electronics: Cpu, Firmware: Code, Research: Search,
+  Mechanical: Box, PCB: CircuitBoard, QA: ShieldCheck };
 
 type Ev = { name: string; value: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -39,11 +41,29 @@ export function crewReducer(s: CrewState, { name, value: v }: Ev): CrewState {
   }
 }
 
-function status(role: string, s: CrewState): "idle" | "working" | "done" {
-  if (role === "Lead") return s.lead;
+// What a status dot shows; "waiting" is a Crew member whose Question is still open.
+type DotState = "idle" | "working" | "waiting" | "done" | "error" | "stopped";
+const LABELS: Record<DotState, string> = { idle: "idle", working: "working", waiting: "waiting on a Question",
+  done: "done", error: "error", stopped: "stopped" };
+
+function status(role: string, s: CrewState, waiting: string[]): DotState {
+  if (role === "Lead") return s.lead === "working" ? "working" : waiting.includes(role) ? "waiting" : s.lead;
   const mine = s.assignments.filter((a) => a.role === role);
   if (mine.some((a) => a.status === "working")) return "working";
-  return mine.length ? "done" : "idle";
+  if (waiting.includes(role)) return "waiting";
+  const last = mine.at(-1);
+  return !last ? "idle" : last.status === "error" || last.status === "stopped" ? last.status : "done";
+}
+
+// The Assignment that raised the role's open Question (the one that called raise_question, else its last).
+function assignmentStatus(a: Assignment, mine: Assignment[], waiting: string[]): DotState {
+  if (a.status === "working" || !waiting.includes(a.role)) return a.status;
+  const asker = mine.findLast((m) => m.calls.some((c) => c.name === "raise_question")) ?? mine.at(-1);
+  return asker?.id === a.id ? "waiting" : a.status;
+}
+
+function Dot({ state }: { state: DotState }) {
+  return <span className="dot" data-state={state} role="img" aria-label={LABELS[state]} title={LABELS[state]} />;
 }
 
 function Calls({ calls }: { calls: ToolCall[] }) {
@@ -66,10 +86,12 @@ function brief(args: Record<string, unknown>): string {
 }
 
 // `earlier` is set when the panel shows an earlier reply's Assignments; `onLatest` returns to the latest.
+// `waiting` lists the roles whose Questions are still open (by `asked_by`).
 // Below the narrow breakpoint the panel is a strip above the chat that folds open with its toggle.
-export default function CrewPanel({ crew, earlier, onLatest }: { crew: CrewState; earlier?: boolean; onLatest?: () => void }) {
+export default function CrewPanel({ crew, earlier, onLatest, waiting = [] }:
+  { crew: CrewState; earlier?: boolean; onLatest?: () => void; waiting?: string[] }) {
   const [folded, setFolded] = useState(true);
-  const working = MEMBERS.filter((r) => status(r, crew) === "working");
+  const working = MEMBERS.filter((r) => status(r, crew, waiting) === "working");
   return (
     <aside className={`crew-panel${folded ? " folded" : ""}`} aria-label="Crew">
       <h2>
@@ -81,30 +103,36 @@ export default function CrewPanel({ crew, earlier, onLatest }: { crew: CrewState
       </h2>
       {earlier && <p className="earlier"><a href="#" onClick={(e) => { e.preventDefault(); onLatest?.(); }}>Back to the latest reply</a></p>}
       {MEMBERS.map((role) => {
-        const st = status(role, crew);
+        const st = status(role, crew, waiting);
         const mine = crew.assignments.filter((a) => a.role === role);
+        const Icon = ICONS[role];
         return (
-          <section key={role} className={`member ${st}`}>
+          <section key={role} className="member" data-state={st}>
             <header>
+              <Icon className="role-icon" size={16} aria-hidden="true" />
               <strong>{role}</strong>
-              <span className={`status ${st}`} aria-busy={st === "working"}>{st}</span>
+              {st !== "idle" && <span className="state" aria-hidden="true">{LABELS[st]}</span>}
+              <Dot state={st} />
             </header>
             {role === "Lead" && <Calls calls={crew.leadCalls} />}
-            {mine.map((a, n) => (
-              <div key={a.id} className={`assignment ${a.status}`}>
-                <details>
-                  <summary>{mine.length > 1 ? `Assignment ${n + 1}: ` : ""}{a.task.split("\n")[0].slice(0, 140) || "(no task)"}</summary>
-                  <div className="task"><Markdown text={a.task} /></div>
+            {mine.map((a, n) => {
+              const ast = assignmentStatus(a, mine, waiting);
+              const headline = a.task.split("\n")[0].slice(0, 140);
+              return ( // the current Assignment is open, finished ones folded
+                <details key={a.id} className="assignment" data-state={ast} open={ast === "working" || ast === "waiting"}>
+                  <summary><Dot state={ast} />
+                    <span>{mine.length > 1 ? `Assignment ${n + 1}: ` : ""}{headline || "(no task)"}</span></summary>
+                  {a.task.trim() !== headline && <div className="task"><Markdown text={a.task} /></div>}
+                  <Calls calls={a.calls} />
+                  {a.status !== "working" && (
+                    <details className="answer">
+                      <summary>{a.status === "done" ? "Answer to the Lead" : `Answer (${a.status})`}</summary>
+                      {a.answer ? <Markdown text={a.answer} /> : <p><em>(no answer)</em></p>}
+                    </details>
+                  )}
                 </details>
-                <Calls calls={a.calls} />
-                {a.status !== "working" && (
-                  <details className="answer">
-                    <summary>{a.status === "done" ? "Answer to the Lead" : `Answer (${a.status})`}</summary>
-                    {a.answer ? <Markdown text={a.answer} /> : <p><em>(no answer)</em></p>}
-                  </details>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </section>
         );
       })}

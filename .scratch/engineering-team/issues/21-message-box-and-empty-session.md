@@ -85,3 +85,8 @@ tile, 22 px bold heading, muted line and pill prompts above the box, in both the
 textarea with a separate "Send" button directly under the last message, and nothing in an empty Session. At 420 px the
 hint hides and the box spans the column. Differences left to other tickets: boxed Lead replies and cards (22), the
 Crew panel text statuses (24), chips and the drop overlay (25).
+
+**After merging `ui-polish-attachments`** (tickets 23 and 24): the only conflict was the two appended CSS sections in
+`index.css`, both kept. Build ok, lint 0 errors (same 7 existing warnings), `uv run pytest` 105 passed, the 31 checks
+pass again (the picker cards are now `.project-card` buttons, so the scripts select those). `merged-view-*` and
+`merged-picker-*` screenshots in the same folder show the box and welcome with the new picker and Crew panel.
