@@ -1,18 +1,22 @@
 import { useState } from "react";
 import { Box, Check, ChevronDown, ChevronRight, CircuitBoard, Code, Cpu, Search, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 import Markdown from "./Markdown";
+import { KindIcon } from "./AttachmentChip";
+import { kindOf } from "./attachments";
 
 // The Crew panel: the Lead, the six Specialists and QA, with the current reply's Assignments.
 // Driven live by the CUSTOM assignment_* events of the agent stream.
 
 export type ToolCall = { id: string; name: string; args: Record<string, unknown>; done: boolean };
+// `attachments`: the names of the Session's Attachments the Assignment received (ticket 27).
 export type Assignment = { id: string; role: string; task: string; status: "working" | "done" | "stopped" | "error";
-  answer: string; calls: ToolCall[] };
+  answer: string; calls: ToolCall[]; attachments: string[] };
 export type CrewState = { lead: "idle" | "working" | "done"; leadCalls: ToolCall[]; assignments: Assignment[] };
 
 /** A Lead reply's Assignments as saved in the Session record ({lead_calls, assignments}). */
 export type SavedCrew = { lead_calls: ToolCall[]; assignments: Assignment[] };
-export const fromSaved = (c: SavedCrew): CrewState => ({ lead: "done", leadCalls: c.lead_calls, assignments: c.assignments });
+export const fromSaved = (c: SavedCrew): CrewState => ({ lead: "done", leadCalls: c.lead_calls,
+  assignments: c.assignments.map((a) => ({ ...a, attachments: a.attachments ?? [] })) }); // none in older Sessions
 
 export const emptyCrew: CrewState = { lead: "idle", leadCalls: [], assignments: [] };
 const MEMBERS = ["Lead", "Electronics", "Firmware", "Research", "Mechanical", "PCB", "QA"];
@@ -28,7 +32,8 @@ export function crewReducer(s: CrewState, { name, value: v }: Ev): CrewState {
       : { ...s, assignments: s.assignments.map((a) => (a.id === aid ? { ...a, calls: f(a.calls) } : a)) };
   switch (name) {
     case "assignment_started":
-      return { ...s, assignments: [...s.assignments, { id: v.id, role: v.role, task: v.task, status: "working", answer: "", calls: [] }] };
+      return { ...s, assignments: [...s.assignments, { id: v.id, role: v.role, task: v.task, status: "working", answer: "", calls: [],
+        attachments: v.attachments ?? [] }] };
     case "assignment_finished":
       return { ...s, assignments: s.assignments.map((a) => (a.id === v.id ? { ...a, status: v.status, answer: v.answer } : a)) };
     case "assignment_tool_call":
@@ -80,6 +85,21 @@ function Calls({ calls }: { calls: ToolCall[] }) {
   );
 }
 
+// The Attachments an Assignment received, as small name chips.
+function Received({ names }: { names: string[] }) {
+  if (!names?.length) return null;
+  return (
+    <div className="received">
+      <span className="received-label">Attachments</span>
+      <ul aria-label="Attachments received">
+        {names.map((n) => (
+          <li key={n} className="att-chip mini" title={n}><KindIcon kind={kindOf(n) ?? "text"} /><span className="att-name">{n}</span></li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function brief(args: Record<string, unknown>): string {
   const s = Object.entries(args).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(" ");
   return s.length > 120 ? s.slice(0, 117) + "…" : s;
@@ -123,6 +143,7 @@ export default function CrewPanel({ crew, earlier, onLatest, waiting = [] }:
                   <summary><Dot state={ast} />
                     <span>{mine.length > 1 ? `Assignment ${n + 1}: ` : ""}{headline || "(no task)"}</span></summary>
                   {a.task.trim() !== headline && <div className="task"><Markdown text={a.task} /></div>}
+                  <Received names={a.attachments} />
                   <Calls calls={a.calls} />
                   {a.status !== "working" && (
                     <details className="answer">

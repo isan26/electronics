@@ -21,8 +21,9 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
-from .attachments import (AttachmentStore, input_files, names as attachment_names, native_files_available,
-                          prompt_block, sent_attachments)
+from .attachments import (AttachmentStore, assignment_block, find as find_attachment, input_files,
+                          names as attachment_names, native_files_available, pick, prompt_block,
+                          sent_attachments)
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
@@ -156,7 +157,7 @@ class CopyAttachment(_WorkspaceTool):
         self._records = records  # the Session's Attachments so far, oldest first
 
     def _run(self, attachment: str, path: str) -> str:
-        rec = next((r for r in reversed(self._records()) if r["name"] == attachment), None)
+        rec = find_attachment(self._records(), attachment)
         if rec is None or self._store is None:
             known = attachment_names(self._records()) or "none"
             return f"Refused: no Attachment named {attachment!r} in this Session (Attachments: {known})"
@@ -315,9 +316,24 @@ def make_session_flow(
                         f"{', '.join(map(str, asked))} for the user. They have been passed to the user: do not "
                         "guess the answer or delegate work that depends on it; end your reply.]")
 
-            def run_specialist(key: str, task: str) -> str:
+            def run_specialist(key: str, task: str, wanted: list[str] = ()) -> str:
                 if cancel.is_set():
                     return STOPPED_NOTE
+                # Only the Attachments the Lead names for this Assignment reach the Specialist.
+                picked, unknown = pick(session_attachments(), wanted)
+                native = native_files_available()
+                files = input_files(attachments, picked) if native and attachments is not None else {}
+                if block := assignment_block(attachments, picked, native=native):
+                    task = f"{task}\n\n{block}"
+                kickoff = {"input_files": files} if files else {}
+
+                def answer(raw: str) -> str:
+                    raw = waiting(key, raw)
+                    if unknown:
+                        known = attachment_names(session_attachments()) or "none"
+                        raw += (f"\n\n[Not passed to {SPECIALISTS[key].role}: no Attachment named "
+                                f"{', '.join(map(repr, unknown))} in this Session (Attachments: {known}).]")
+                    return raw
                 if waiting_on and key != "qa":  # the answer reaches the work
                     task += ("\n\nOpen Questions from the previous reply:\n"
                              + "\n".join(f"{q['number']}. {q['text']}" for q in waiting_on)
@@ -335,9 +351,9 @@ def make_session_flow(
                         with adapter.tools(out_dir) as cad_tools:
                             task = note(out_dir) + "\n\n" + task
                             agent = register(specialist_agent(key, tools_for(key) + list(cad_tools), llm, context))
-                            return waiting(key, agent.kickoff(task).raw)
+                            return answer(agent.kickoff(task, **kickoff).raw)
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
-                return waiting(key, agent.kickoff(task).raw)
+                return answer(agent.kickoff(task, **kickoff).raw)
 
             lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments, session_attachments),
                           DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),

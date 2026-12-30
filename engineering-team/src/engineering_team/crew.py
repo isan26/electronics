@@ -191,6 +191,9 @@ class _DelegateArgs(BaseModel):
     specialist: str = Field(..., description="One of: " + ", ".join(s.role for s in SPECIALISTS.values()
                                                                     if s.role != "QA"))
     task: str = Field(..., description="What the Specialist should do, with all the context it needs")
+    attachments: list[str] = Field(default_factory=list, description=(
+        "Names of the Session's Attachments this Assignment needs, earlier ones included. Only these are "
+        "passed to the Specialist; leave it empty when it needs none"))
 
 
 class DelegateToSpecialist(BaseTool):
@@ -200,18 +203,18 @@ class DelegateToSpecialist(BaseTool):
         "request needs. QA runs automatically at the end when there are changes."
     )
     args_schema: type[BaseModel] = _DelegateArgs
-    _run_specialist: Callable[[str, str], str] = PrivateAttr()
+    _run_specialist: Callable[[str, str, list[str]], str] = PrivateAttr()
     _cancel: Any = PrivateAttr(default=None)
     _questions: Any = PrivateAttr(default=None)
 
-    def __init__(self, run_specialist: Callable[[str, str], str], cancel: Any = None, questions: Any = None,
+    def __init__(self, run_specialist: Callable[[str, str, list[str]], str], cancel: Any = None, questions: Any = None,
                  **kw: Any):
         super().__init__(**kw)
         self._run_specialist = run_specialist
         self._cancel = cancel  # the Session's Stop flag (a threading.Event)
         self._questions = questions  # this reply's ReplyQuestions
 
-    def _run(self, specialist: str, task: str) -> str:
+    def _run(self, specialist: str, task: str, attachments: list[str] | None = None) -> str:
         if self._cancel is not None and self._cancel.is_set():
             return "Stopped by the user: no Specialist was started."
         if self._questions:
@@ -220,7 +223,7 @@ class DelegateToSpecialist(BaseTool):
         key = specialist.strip().lower()
         if key not in SPECIALISTS or key == "qa":
             return f"Unknown Specialist {specialist!r}. Choose one of: {self.args_schema.model_fields['specialist'].description}"
-        return self._run_specialist(key, task)
+        return self._run_specialist(key, task, [str(a) for a in attachments or []])
 
 
 def lead_backstory(context: str) -> str:

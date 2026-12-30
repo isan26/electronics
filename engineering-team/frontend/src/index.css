@@ -473,3 +473,14 @@ dialog.image-viewer figcaption { display: flex; align-items: center; gap: 1rem; 
 dialog.image-viewer figcaption span { font-weight: 500; overflow-wrap: anywhere; }
 dialog.image-viewer figcaption .icon-button { margin: 0; }
 /* ==== End of ticket 26. ==== */
+/* ==== Ticket 27: the Attachments an Assignment received, in its Crew panel card. ==== */
+.crew-panel .received { margin: .1rem 0 .45rem; }
+.crew-panel .received-label { display: block; margin-bottom: .25rem; font-size: var(--et-text-xs); color: var(--et-muted); }
+.crew-panel .received ul { display: flex; flex-wrap: wrap; gap: .3rem; margin: 0; padding: 0; list-style: none; }
+.crew-panel .received li { margin: 0; }
+.att-chip.mini { height: 26px; padding: 0 .5rem 0 .2rem; gap: .35rem; background: var(--et-chip);
+  border-radius: 7px; font-size: var(--et-text-xs); }
+.att-chip.mini .att-icon { width: 18px; height: 18px; border-radius: 4px; }
+.att-chip.mini .att-icon.pdf { font-size: 6.5px; }
+.att-chip.mini .att-icon svg { width: 11px; height: 11px; }
+/* ==== End of ticket 27. ==== */

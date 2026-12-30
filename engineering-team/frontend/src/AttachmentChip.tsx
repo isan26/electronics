@@ -4,7 +4,7 @@ import Markdown from "./Markdown";
 import { formatSize, type Attachment } from "./attachments";
 
 // The kind tile: a red "PDF" tile, an image icon or a file icon.
-function KindIcon({ kind, big }: { kind: Attachment["kind"]; big?: boolean }) {
+export function KindIcon({ kind, big }: { kind: Attachment["kind"]; big?: boolean }) {
   if (kind === "pdf") return <span className="att-icon pdf" aria-hidden="true">PDF</span>;
   const Icon = kind === "image" ? ImageIcon : FileText;
   return <span className="att-icon" aria-hidden="true"><Icon size={big ? 15 : 13} /></span>;

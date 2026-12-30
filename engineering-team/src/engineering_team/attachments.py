@@ -232,6 +232,57 @@ def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: li
         if any(a["kind"] == "image" for a in files):
             lines.append("Images are listed by name only: the Crew can't see them, because file processing isn't "
                          "available. If the user asks about one, say so and ask them to describe it.")
+    lines.append("To give a Specialist some of them, name them in delegate_to_specialist's attachments (any "
+                 "Attachment of this Session, earlier ones included): only the named ones are passed to it.")
+    return "\n".join(lines + _contents(store, every, native))
+
+
+def find(records: list[dict], name: str) -> dict | None:
+    """The Session's Attachment called `name` (the newest when several share it; exact name first,
+    then ignoring case)."""
+    name = (name or "").strip()
+    for same in (lambda r: r["name"] == name, lambda r: r["name"].casefold() == name.casefold()):
+        rec = next((r for r in reversed(records) if same(r)), None)
+        if rec is not None:
+            return rec
+    return None
+
+
+def pick(records: list[dict], wanted: Iterable[str]) -> tuple[list[dict], list[str]]:
+    """(the records named in `wanted`, each once; the names that match no Attachment)."""
+    picked: dict[str, dict] = {}
+    unknown: list[str] = []
+    for name in wanted:
+        rec = find(records, name)
+        if rec is None:
+            unknown.append(name)
+        else:
+            picked.setdefault(rec["id"], rec)
+    return list(picked.values()), unknown
+
+
+def assignment_block(store: AttachmentStore | None, picked: list[dict], native: bool = True) -> str:
+    """A Specialist's view of the Attachments its Assignment names: listed, text ones fenced; with
+    `native` the PDFs and images are attached as files, else the Fallback as in prompt_block."""
+    if not picked:
+        return ""
+    lines = ["## Attachments for this Assignment", "Files the user attached that the Lead passed to you."]
+    lines += [f"- {a['name']} ({a['kind']}, {_size(a['size'])})" for a in picked]
+    files = [a for a in picked if a["kind"] != "text"]
+    if files and native:
+        lines.append("The PDFs and images are attached, so you can read and see them.")
+    elif files:
+        if any(a["kind"] == "pdf" for a in files):
+            lines.append("PDFs are included as text extracted from them: tables, drawings and layout may be lost.")
+        if any(a["kind"] == "image" for a in files):
+            lines.append("Images are listed by name only: you can't see them, because file processing isn't "
+                         "available. Say so if the Assignment depends on one.")
+    return "\n".join(lines + _contents(store, picked, native))
+
+
+def _contents(store: AttachmentStore | None, every: list[dict], native: bool) -> list[str]:
+    """The text Attachments (and, without `native`, the PDFs' text) fenced, under the caps."""
+    lines: list[str] = []
     budget = TEXT_BUDGET
     for a in every:
         if store is None or not (a["kind"] == "text" or (a["kind"] == "pdf" and not native)):
@@ -260,4 +311,4 @@ def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: li
         lines.append(f"\n### {title}\n\n{fence}{lang}\n{shown}\n{fence}")
         if len(text) > len(shown):
             lines.append(f"[Truncated: showing the first {len(shown)} of {len(text)} characters.]")
-    return "\n".join(lines)
+    return lines

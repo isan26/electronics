@@ -11,7 +11,8 @@ It builds a throwaway repository with these Projects:
   bed-size Question.
 - **Fume Extractor**: a Session with a pending Change Set (QA pass) waiting for approval.
 - **Tile Counter**: a message with three Attachments (a sketch image, a PDF datasheet and a sketch
-  file) and the Lead's reply (ticket 25); then a pending Change Set that keeps the datasheet in the
+  file) and the Lead's reply (ticket 25), which delegated to Firmware with two of them named
+  (ticket 27); then a pending Change Set that keeps the datasheet in the
   Project as a copy of the Attachment (ticket 28).
 - **Bench Power Supply**: a plain Project, so the picker has several cards.
 
@@ -289,7 +290,11 @@ def build_demo(root: Path) -> FastAPI:
         r = c.post(f"/api/sessions/{sid}/attachments", files={"file": (name, data)})
         r.raise_for_status()
         ids.append(r.json()["id"])
-    script.queue(Lead=[TILE_REPLY])
+    script.queue(Lead=[tool_call("delegate_to_specialist", {
+                           "specialist": "firmware", "task": "Check the hall sensor's pin against the datasheet.",
+                           "attachments": ["A3144-datasheet.pdf", "tile-counter.ino"]}), TILE_REPLY],
+                 Firmware=["The sensor is on PB2 with the internal pull-up, which suits the A3144's "
+                           "open-collector output. Supply range 4.5–24 V covers the 5 V rail."])
     _send(c, sid, TILE_ASK, "t1", ids)
     script.queue(Lead=[tool_call("copy_attachment", {"attachment": "A3144-datasheet.pdf",
                                                      "path": "docs/datasheets/A3144.pdf"}),

@@ -4,7 +4,8 @@ An Assignment is one piece of work the Lead hands to one Specialist during a
 reply (QA's review counts as one too). This wraps the AG-UI translator and adds
 CUSTOM events built from the same CrewAI stream frames:
 
-* ``assignment_started``  {id, role, task}
+* ``assignment_started``  {id, role, task, attachments}; attachments = names of the Session's
+  Attachments the Assignment received (those the Lead named that exist)
 * ``assignment_tool_call``  {assignment_id, role, tool_call_id, name, args}
 * ``assignment_tool_result`` {assignment_id, role, tool_call_id, result}
 * ``assignment_finished`` {id, role, status, answer}; status is done, error or stopped
@@ -27,6 +28,7 @@ from typing import Any
 from ag_ui.core import events as E
 
 from .agui_bridge import AGENT_END, AGENT_START, AguiTranslator, _get
+from .attachments import pick
 from .crew import SPECIALISTS
 
 LEAD = "Lead"
@@ -47,11 +49,13 @@ def _args(value: Any) -> dict:
 class AssignmentTracker:
     """Translate one reply's frames, adding Assignment events."""
 
-    def __init__(self, tr: AguiTranslator, stopped: Callable[[], bool] = lambda: False) -> None:
+    def __init__(self, tr: AguiTranslator, stopped: Callable[[], bool] = lambda: False,
+                 attachments: Callable[[], list[dict]] = list) -> None:
         self.tr = tr
         self.stopped = stopped  # after Stop, Assignments that end finish as "stopped"
+        self.attachments = attachments  # the Session's Attachment records so far (names are resolved as run_specialist does)
         self.open: dict[str, str] = {}  # Specialist role -> open Assignment id
-        self._tasks: dict[str, deque[str]] = defaultdict(deque)  # role -> tasks the Lead handed over
+        self._tasks: dict[str, deque[tuple[str, list[str]]]] = defaultdict(deque)  # role -> (task, Attachment names) handed over
         self._roles: dict[str, str] = {}  # tool_call_id -> role
         self.lead_calls: list[dict] = []
         self.assignments: list[dict] = []
@@ -68,7 +72,8 @@ class AssignmentTracker:
             v = ev.value
             if ev.name == "assignment_started":
                 self.assignments.append({"id": v["id"], "role": v["role"], "task": v["task"],
-                                         "status": "working", "answer": "", "calls": []})
+                                         "attachments": v["attachments"], "status": "working", "answer": "",
+                                         "calls": []})
             elif ev.name == "assignment_finished":
                 for a in self.assignments:
                     if a["id"] == v["id"]:
@@ -111,10 +116,11 @@ class AssignmentTracker:
                 return out
             if ftype in AGENT_START:
                 queue = self._tasks.get(role)
-                task = queue.popleft() if queue else str(data.get("messages") or "")
+                task, names = queue.popleft() if queue else (str(data.get("messages") or ""), [])
                 aid = f"as-{uuid.uuid4().hex[:10]}"
                 self.open[role] = aid
-                out.append(E.CustomEvent(name="assignment_started", value={"id": aid, "role": role, "task": task}))
+                out.append(E.CustomEvent(name="assignment_started",
+                                         value={"id": aid, "role": role, "task": task, "attachments": names}))
             elif role in self.open:
                 out.append(self._finished(role, "stopped" if self.stopped() else "done",
                                           str(data.get("output") or "")))
@@ -126,7 +132,10 @@ class AssignmentTracker:
             if role == LEAD and data.get("tool_name") == DELEGATE:
                 spec = SPECIALISTS.get(str(args.get("specialist", "")).strip().lower())
                 if spec is not None:
-                    self._tasks[spec.role].append(str(args.get("task", "")))
+                    wanted = args.get("attachments")
+                    wanted = [str(a) for a in wanted] if isinstance(wanted, list) else []
+                    received = [a["name"] for a in pick(self.attachments(), wanted)[0]] if wanted else []
+                    self._tasks[spec.role].append((str(args.get("task", "")), received))
             for ev in out:
                 if isinstance(ev, E.ToolCallStartEvent):
                     self._roles[ev.tool_call_id] = role

@@ -79,3 +79,10 @@ def test_demo_has_a_pending_change_set_that_copies_an_attachment(tmp_path):
     rows = {x["path"]: x for x in pending["changes"]}
     assert rows["docs/datasheets/A3144.pdf"]["from_attachment"] == "A3144-datasheet.pdf"
     assert "from_attachment" not in rows["README.md"]
+
+
+def test_demo_has_an_assignment_that_received_named_attachments(tmp_path):
+    c = TestClient(load_demo().build_demo(tmp_path))
+    reply = active(c, "tile-counter")["messages"][1]
+    [a] = reply["crew"]["assignments"]
+    assert a["role"] == "Firmware" and a["attachments"] == ["A3144-datasheet.pdf", "tile-counter.ino"]

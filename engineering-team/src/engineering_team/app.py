@@ -78,7 +78,8 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     attachments = attachments or []
     s.turn_attachments[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
-    track = AssignmentTracker(tr, stopped=s.cancel.is_set)
+    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=lambda: sent_attachments(
+        [*s.record.messages, {"attachments": attachments}]))
     yield from tr.start()
     kind: str | None = None
     value: Any = None
