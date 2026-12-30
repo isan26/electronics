@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
-import { Plus } from "lucide-react";
+import { Plus, Upload, X } from "lucide-react";
 import TopBar from "./TopBar";
 import IconButton from "./IconButton";
 import PastSessions, { type Summary } from "./PastSessions";
@@ -10,14 +10,16 @@ import Welcome from "./Welcome";
 import QuestionCard, { type Question } from "./QuestionCard";
 import ChangeSetCard, { type Change, type ChangeSetItem, type GitFile, type Verification } from "./ChangeSetCard";
 import { LeadReply, UserMessage } from "./Messages";
+import { PendingChip } from "./AttachmentChip";
+import { ACCEPT, MAX_FILES, attachmentUrl, kindOf, refusal, upload, type Attachment, type Pending } from "./attachments";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
-  | { kind: "user" | "assistant"; id: string; text: string; at?: string; crew?: CrewState; stopped?: boolean }
+  | { kind: "user" | "assistant"; id: string; text: string; at?: string; crew?: CrewState; stopped?: boolean; attachments?: Attachment[] }
   | { kind: "questions"; id: string; questions: Question[] }
   | ChangeSetItem;
 
-type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
+type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[]; attachments?: Attachment[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
@@ -40,6 +42,13 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
   const [created, setCreated] = useState<string | null>(null); // the shown Session's start, for the top bar
+  // Ticket 25: the message's Attachments (uploading or uploaded), why a file was refused, and the drop overlay.
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [refused, setRefused] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const uploading = pending.some((p) => !p.record);
   const sessionId = agentRef.current?.threadId;
   const latestReply = [...items].reverse().find((x) => x.kind === "assistant");
   const shown = picked ? items.find((x) => x.id === picked) : undefined;
@@ -53,7 +62,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     setCreated(v.created);
     const xs: Item[] = v.messages.flatMap((m, n): Item[] => [
       { kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content, at: m.at,
-        crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped },
+        crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped, attachments: m.attachments },
       ...(m.questions?.length ? [{ kind: "questions" as const, id: `h${n}-q`, questions: m.questions }] : []),
     ]);
     if (v.pending_approval)
@@ -62,6 +71,8 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
     setCrew((last?.kind === "assistant" && last.crew) || emptyCrew);
     setPicked(null);
+    setPending([]);
+    setRefused([]);
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
@@ -135,22 +146,71 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     send(["Use the suggested defaults for the open Questions:",
       ...qs.map((q) => `${q.number}. ${q.text} — ${q.default}`)].join("\n"));
 
+  // Check and upload dropped or picked files; each shows as a chip, with a spinner until it is stored.
+  function attach(files: File[]) {
+    const sid = agentRef.current?.threadId;
+    if (!sid || open || readOnly) return;
+    const why: string[] = [];
+    const ok: { file: File; key: string }[] = [];
+    for (const file of files) {
+      const r = refusal(file, pending.length + ok.length);
+      if (r) why.push(r);
+      else ok.push({ file, key: crypto.randomUUID() });
+    }
+    setRefused(why);
+    if (!ok.length) return;
+    setPending((ps) => [...ps, ...ok.map(({ file, key }) => ({ key, name: file.name, size: file.size, kind: kindOf(file.name)! }))]);
+    for (const { file, key } of ok)
+      upload(sid, file)
+        .then((record) => setPending((ps) => ps.map((p) => (p.key === key ? { ...p, record } : p))))
+        .catch((e: Error) => {
+          setPending((ps) => ps.filter((p) => p.key !== key));
+          setRefused((rs) => [...rs, e.message]);
+        });
+  }
+
+  const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes("Files");
+  const dropHandlers = {
+    onDragEnter: (e: React.DragEvent) => {
+      if (!hasFiles(e) || open || readOnly) return;
+      e.preventDefault();
+      dragDepth.current += 1;
+      setDragging(true);
+    },
+    onDragOver: (e: React.DragEvent) => { if (hasFiles(e) && !open && !readOnly) e.preventDefault(); },
+    onDragLeave: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      attach([...e.dataTransfer.files]);
+    },
+  };
+
   async function send(typed?: string) {
     const agent = agentRef.current;
     const text = (typed ?? input).trim();
-    if (!agent || !text || busy || open || readOnly) return;
+    // A typed message (e.g. "Use suggested defaults") goes without the pending Attachments.
+    const attachments = typed === undefined ? pending.flatMap((p) => (p.record ? [p.record] : [])) : [];
+    if (!agent || !(text || attachments.length) || busy || open || readOnly) return;
+    if (typed === undefined && uploading) return;
     const id = crypto.randomUUID();
-    if (typed === undefined) setInput("");
+    if (typed === undefined) { setInput(""); setPending([]); setRefused([]); }
     setError(null);
     setBusy(true);
     setCrew({ ...emptyCrew, lead: "working" });
     setPicked(null);
     replyId.current = null;
-    upsert({ kind: "user", id, text });
+    upsert({ kind: "user", id, text, attachments });
     agent.addMessage({ id, role: "user", content: text });
     try {
       await agent.runAgent(
-        {},
+        { forwardedProps: { attachments: attachments.map((a) => a.id) } },
         {
           onRunFinishedEvent: (p) => {
             if (p.outcome !== "interrupt") return;
@@ -217,7 +277,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     {readOnly && <Banner tone="info">Read-only: another Session is active on this Project.</Banner>}
     <main className="container session">
       <div className="session-body">
-      <div className="conversation">
+      <div className="conversation" {...dropHandlers}>
       <div className="chat">
         {items.length === 0 && created && !readOnly && (
           <Welcome project={project?.title ?? null} onPick={(t) => {
@@ -234,7 +294,8 @@ export default function Session({ project: initial, onBack, onWorkshop }:
             <ChangeSetCard key={it.id} card={it} sessionId={sessionId} readOnly={readOnly} busy={busy}
               reason={reason} onReason={setReason} onDecide={(d) => decide(it, d)} />
           ) : it.kind === "user" ? (
-            <UserMessage key={it.id} text={it.text} />
+            <UserMessage key={it.id} text={it.text} attachments={it.attachments}
+              attachmentUrl={sessionId ? (aid) => attachmentUrl(sessionId, aid) : undefined} />
           ) : (
             <LeadReply key={it.id} text={it.text} at={it.at} stopped={it.stopped}
               extra={it.crew && it.id !== latestReply?.id && (
@@ -246,11 +307,36 @@ export default function Session({ project: initial, onBack, onWorkshop }:
         {error && <p className="error">{error}</p>}
       </div>
       <div className="message-dock">
+        {refused.length > 0 && !open && !readOnly && (
+          <div className="attach-refused" role="alert">
+            <ul>{refused.map((r, n) => <li key={n}>{r}</li>)}</ul>
+            <button type="button" className="att-remove" aria-label="Dismiss" onClick={() => setRefused([])}><X size={14} aria-hidden="true" /></button>
+          </div>
+        )}
+        <input ref={fileRef} type="file" multiple accept={ACCEPT} hidden
+          onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <MessageBox value={input} onChange={setInput} onSend={() => send()} onStop={stop} inputRef={inputRef}
-          canSend={!!input.trim() && !busy && !open && !readOnly} busy={busy && !open} stopping={stopping}
+          onAttach={() => fileRef.current?.click()}
+          above={pending.length > 0 && (
+            <div className="pending-attachments">
+              {pending.map((p) => <PendingChip key={p.key} name={p.name} size={p.size} kind={p.kind} uploading={!p.record}
+                onRemove={() => setPending((ps) => ps.filter((x) => x.key !== p.key))} />)}
+            </div>
+          )}
+          hint={pending.length ? `${pending.length} of ${MAX_FILES} files` : undefined}
+          canSend={(!!input.trim() || pending.length > 0) && !uploading && !busy && !open && !readOnly} busy={busy && !open} stopping={stopping}
           locked={open ? "Approve or reject the Change Set above to continue." : readOnly ? "Read-only: another Session is active on this Project." : null}
           placeholder={project ? "Message the Lead" : "Describe the device you want to build"} />
       </div>
+      {dragging && (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-label">
+            <Upload size={34} strokeWidth={1.8} />
+            <strong>Drop to attach</strong>
+            <span>Images, PDFs and text or code files · up to 20 MB each</span>
+          </div>
+        </div>
+      )}
       </div>
       <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
         onLatest={() => setPicked(null)} waiting={shown ? [] : waitingOn(items)} />

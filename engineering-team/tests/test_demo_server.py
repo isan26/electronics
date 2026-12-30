@@ -60,3 +60,14 @@ def test_demo_answers_new_messages_with_a_scripted_reply(tmp_path):
     ev = [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
     reply = "".join(e["delta"] for e in ev if e["type"] == "TEXT_MESSAGE_CONTENT")
     assert "demo" in reply.lower()
+
+
+def test_demo_has_a_session_whose_message_carries_attachments(tmp_path):
+    c = TestClient(load_demo().build_demo(tmp_path))
+    view = active(c, "tile-counter")
+    first = view["messages"][0]
+    assert first["role"] == "user"
+    assert {a["kind"] for a in first["attachments"]} == {"image", "pdf", "text"}
+    img = next(a for a in first["attachments"] if a["kind"] == "image")
+    r = c.get(f"/api/sessions/{view['id']}/attachments/{img['id']}")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"

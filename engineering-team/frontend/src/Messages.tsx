@@ -4,6 +4,8 @@ import Markdown from "./Markdown";
 import { Badge } from "./CardFrame";
 import { QaBadge } from "./ChangeSetCard";
 import { splitVerdict } from "./qa";
+import { SentAttachments } from "./AttachmentChip";
+import type { Attachment } from "./attachments";
 
 // "15:07" in the browser's locale; nothing for messages saved before times were kept.
 function clock(at?: string): string | null {
@@ -12,11 +14,14 @@ function clock(at?: string): string | null {
   return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
-// The user's message: a subtle right-aligned bubble.
-export function UserMessage({ text }: { text: string }) {
+// The user's message: a subtle right-aligned bubble, with its Attachments (ticket 25) above it.
+// `attachmentUrl` opens one by id. A message of Attachments only has no bubble.
+export function UserMessage({ text, attachments, attachmentUrl }:
+  { text: string; attachments?: Attachment[]; attachmentUrl?: (id: string) => string }) {
   return (
     <div className="msg-user">
-      <div className="msg user">{text}</div>
+      {attachments?.length && attachmentUrl ? <SentAttachments attachments={attachments} url={attachmentUrl} /> : null}
+      {(text || !attachments?.length) && <div className="msg user">{text}</div>}
     </div>
   );
 }

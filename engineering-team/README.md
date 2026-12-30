@@ -66,12 +66,21 @@ nothing else was staged, the profile update comes as a Change Set of its own. Th
 profile first before asking you anything. The **Workshop Profile** button (wrench icon) in the top bar
 shows it read-only.
 
+**Attachments** — attach files to a message with the paperclip or by dragging them onto the chat:
+text and code (`.md`, `.txt`, `.csv`, `.ino`, `.c`, `.h`, `.cpp`, `.py`, `.json`, `.yaml`, KiCad and
+netlist text), PDFs and images (PNG, JPEG, WebP, GIF), up to 20 MB each and 10 per message. The
+Lead's prompt lists every Attachment sent in the Session, by name, and includes text ones as fenced
+text (capped, with a truncation note). PDFs and images are listed by name only for now: the Crew
+can't see their contents yet.
+
 Per Project, in `<Project>/.crew/`:
 
 - `sessions/<id>.json` — Sessions; `sessions/active` names the active one (earlier ones are read-only)
 - `history/<YYYY-MM-DD>-<slug>.md` — History, written without approval
 - `memory.md` — Memory; updates are proposed in the Change Set like any other file
 - `staging/` — the pending Change Set, previews and verification outputs
+- `attachments/<session id>/` — the Session's Attachments; git-ignored by the repository's
+  `.gitignore` (`**/.crew/attachments/`)
 
 Terms are defined in [GLOSSARY.md](GLOSSARY.md).
 
@@ -142,8 +151,10 @@ uv run python scripts/demo_server.py        # http://127.0.0.1:8766/; --port, --
 - **Domino Stand**: a new-Project Session whose scaffold was approved, then Mechanical waiting on
   the bed-size Question.
 - **Fume Extractor**: a Session with a pending Change Set (QA pass).
-- **Bench Power Supply**, **Tile Counter**: plain Projects for the picker; "New project" or
-  New Session gives an empty Session.
+- **Tile Counter**: a message with three Attachments (sketch image, PDF datasheet, `.ino` file)
+  and the Lead's reply.
+- **Bench Power Supply**: a plain Project for the picker; "New project" or New Session gives an
+  empty Session.
 
 Any new message gets a short scripted reply. Nothing is saved outside the demo folder (a temp
 folder by default), and your own `workshop.md` is not touched. Scenes are set up in `build_demo()`

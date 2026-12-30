@@ -368,11 +368,14 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec = store.get(attachment_id)
         if rec is None or not store.path(rec).is_file():
             raise HTTPException(404, "Attachment not found")
-        media = rec["media_type"] if rec["kind"] in ("image", "pdf") else "text/plain; charset=utf-8"
+        headers = {"X-Content-Type-Options": "nosniff"}
+        if rec["kind"] in ("image", "pdf"):  # PNG/JPEG/WebP/GIF or PDF, checked on upload
+            media = rec["media_type"]
+        else:  # never rendered as HTML, even if opened directly (a sandbox would block the PDF viewer)
+            media = "text/plain; charset=utf-8"
+            headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
         return FileResponse(store.path(rec), media_type=media, content_disposition_type="inline",
-                            filename=rec["name"],
-                            headers={"X-Content-Type-Options": "nosniff",
-                                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+                            filename=rec["name"], headers=headers)
 
     @app.get("/api/sessions/{session_id}/git-status")
     def session_git_status(session_id: str):

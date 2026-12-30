@@ -408,3 +408,56 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   .card-frame { margin-left: 0; }
   .msg-user { max-width: 90%; }
 }
+
+/* ==== Ticket 25: Attachments (pending chips in the message box, sent chips, drop overlay, text viewer). ==== */
+:root { --et-pdf: #c8372d; }
+[data-theme="dark"] { --et-pdf: #d0493f; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) { --et-pdf: #d0493f; } }
+.pending-attachments { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
+.att-chip { display: inline-flex; align-items: center; gap: .5rem; max-width: 100%; min-width: 0;
+  border-radius: var(--et-radius); font-size: var(--et-text-sm); color: var(--et-text); }
+.att-chip.pending { height: 32px; padding: 0 .15rem 0 .25rem; background: var(--et-chip); }
+.att-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-size { flex: none; color: var(--et-muted); font-size: var(--et-text-xs); }
+.att-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  border-radius: 5px; background: var(--et-border-strong); color: var(--et-muted); }
+.att-icon.pdf { background: var(--et-pdf); color: #fff; font-size: 8px; font-weight: 700; letter-spacing: .02em; }
+.att-icon[aria-busy="true"] { background: transparent; }
+.att-icon[aria-busy="true"]::before { width: 16px; height: 16px; margin: 0; }
+.att-remove { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--et-muted); box-shadow: none; }
+.att-remove:hover { background: var(--et-border); color: var(--et-text); }
+/* Sent: chips above the user's bubble; images as small thumbnails. */
+.sent-attachments { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
+.att-chip.sent { height: 56px; padding: 0 .75rem; margin: 0; width: auto; background: var(--et-surface);
+  border: 1px solid var(--et-border); text-decoration: none; cursor: pointer; box-shadow: none; text-align: left; }
+.att-chip.sent:hover { border-color: var(--et-accent); }
+.att-chip.sent .att-icon { width: 30px; height: 30px; border-radius: 6px; }
+.att-chip.sent .att-icon.pdf { font-size: 10px; }
+.att-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.att-text .att-name { font-weight: 500; }
+.att-thumb { display: block; width: 56px; height: 56px; border-radius: var(--et-radius); overflow: hidden;
+  border: 1px solid var(--et-border); background: var(--et-chip); }
+.att-thumb:hover { border-color: var(--et-accent); }
+.att-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Refused files: a short note above the box. */
+.attach-refused { display: flex; align-items: flex-start; gap: .5rem; margin-bottom: .5rem; padding: .5rem .5rem .5rem .85rem;
+  border-radius: var(--et-radius); background: var(--et-error-bg); color: var(--et-error); font-size: var(--et-text-sm); }
+.attach-refused ul { flex: 1; margin: 0; padding: 0; list-style: none; }
+.attach-refused li { margin: 0; list-style: none; }
+.attach-refused .att-remove { color: inherit; }
+/* Dragging files over the chat column. */
+.session-body > .conversation { position: relative; }
+.drop-overlay { position: absolute; inset: 1rem 0; z-index: 10; border: 2px dashed var(--et-accent); border-radius: 16px;
+  background: var(--et-accent-soft); color: var(--et-accent); pointer-events: none; }
+.drop-label { position: sticky; top: 35vh; display: flex; flex-direction: column; align-items: center; gap: .5rem;
+  padding: 2rem 1rem; text-align: center; }
+.drop-label strong { font-size: var(--et-text-lg); font-weight: 600; }
+.drop-label span { font-size: var(--et-text-md); color: var(--et-text); opacity: .8; }
+/* A text Attachment, opened. */
+dialog > article.att-viewer { max-width: 56rem; width: 100%; }
+dialog > article.att-viewer > header { position: relative; padding-right: 3rem; }
+dialog > article.att-viewer h2 { margin: 0; font-size: var(--et-text-lg); overflow-wrap: anywhere; }
+.att-text-body { margin: 0; max-height: 70vh; overflow: auto; padding: .75rem 1rem; font-size: var(--et-text-sm);
+  background: var(--et-subtle); border: 1px solid var(--et-border); border-radius: var(--et-radius); white-space: pre; }
+/* ==== End of ticket 25. ==== */

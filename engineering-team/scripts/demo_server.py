@@ -10,7 +10,9 @@ It builds a throwaway repository with these Projects:
   Change Set was approved; then the Lead delegated to Mechanical, which is waiting on the
   bed-size Question.
 - **Fume Extractor**: a Session with a pending Change Set (QA pass) waiting for approval.
-- **Bench Power Supply**, **Tile Counter**: plain Projects, so the picker has several cards.
+- **Tile Counter**: a message with three Attachments (a sketch image, a PDF datasheet and a sketch
+  file) and the Lead's reply (ticket 25).
+- **Bench Power Supply**: a plain Project, so the picker has several cards.
 
 FreeCAD and KiCad are reported missing, so their banners show. Any new message gets a short
 scripted reply; no model is called. Build the frontend first (`cd frontend && npm run build`).
@@ -23,6 +25,8 @@ import json
 import os
 import sys
 import tempfile
+import struct
+import zlib
 from collections import deque
 from pathlib import Path
 
@@ -119,6 +123,53 @@ void loop() {
 """
 
 
+TILE_ASK = "Here's my tray sketch, the sensor datasheet and the sketch so far. Can you check the pin for the hall sensor?"
+TILE_INO = """// Tile counter: one A3144 hall sensor per slot
+const int HALL = 2;  // PB2
+void setup() { pinMode(HALL, INPUT_PULLUP); }
+void loop() {}
+"""
+TILE_REPLY = """I read `tile-counter.ino`: the sensor is on **PB2** with the internal pull-up, which suits the
+A3144's open-collector output.
+
+- The datasheet and the tray sketch are listed in this Session; the Crew can't see PDFs or images
+  yet, so tell me the sensor's supply range if it matters."""
+
+
+def sketch_png(w: int = 160, h: int = 120) -> bytes:
+    """A small tray sketch: pale paper with a grid of tile slots, as a PNG (no imaging library)."""
+    rows = []
+    for y in range(h):
+        row = bytearray([0])
+        for x in range(w):
+            line = (x % 32 in (0, 1) or y % 40 in (0, 1)) and 8 <= x < w - 8 and 8 <= y < h - 8
+            row += bytes((40, 70, 140) if line else (246, 242, 230))
+        rows.append(bytes(row))
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows))) + chunk(b"IEND", b""))
+
+
+def datasheet_pdf() -> bytes:
+    """A one-page PDF with a title line."""
+    text = b"BT /F1 18 Tf 72 720 Td (A3144 Hall-effect sensor: datasheet) Tj ET"
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+            b"/Resources << /Font << /F1 5 0 R >> >> >>",
+            b"<< /Length %d >>\nstream\n" % len(text) + text + b"\nendstream",
+            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % n + o + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % off for off in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+    return bytes(out)
+
+
 class Script:
     """One stub LLM per Crew role; each takes scripted responses queued for the next step, then
     falls back to the demo reply."""
@@ -146,9 +197,9 @@ class Script:
         return self.memory if role == "Memory" else self.llms.get(role, self.llms["Lead"])
 
 
-def _send(c: TestClient, sid: str, text: str, run: str) -> list[dict]:
+def _send(c: TestClient, sid: str, text: str, run: str, attachments: list[str] | None = None) -> list[dict]:
     body = {"threadId": sid, "runId": run, "state": {}, "messages": [{"id": run, "role": "user", "content": text}],
-            "tools": [], "context": [], "forwardedProps": {}}
+            "tools": [], "context": [], "forwardedProps": {"attachments": attachments or []}}
     r = c.post("/api/agent", json=body, headers={"accept": "text/event-stream"})
     r.raise_for_status()
     return [json.loads(l[6:]) for l in r.text.splitlines() if l.startswith("data: ")]
@@ -216,6 +267,17 @@ def build_demo(root: Path) -> FastAPI:
                   "Proposed firmware/fan.ino and a README section."],
         QA=["QA: pass\n\nThe sketch clamps the duty to the Minimum Running Duty and stops below 8."])
     _interrupt_id(_send(c, sid, "Write the fan controller firmware.", "f1"))
+
+    # Tile Counter: a message with Attachments (image, PDF, text) and the Lead's reply.
+    sid = c.post("/api/projects/tile-counter/sessions").json()["id"]
+    ids = []
+    for name, data in [("tray-sketch.png", sketch_png()), ("A3144-datasheet.pdf", datasheet_pdf()),
+                       ("tile-counter.ino", TILE_INO.encode())]:
+        r = c.post(f"/api/sessions/{sid}/attachments", files={"file": (name, data)})
+        r.raise_for_status()
+        ids.append(r.json()["id"])
+    script.queue(Lead=[TILE_REPLY])
+    _send(c, sid, TILE_ASK, "t1", ids)
     return app
 
 

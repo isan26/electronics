@@ -7,7 +7,7 @@ const MAX_LINES = 10;
 // from one line to about ten, then scrolls; an attach button, the hint and a round send button that
 // turns into Stop while the Crew works. `locked` replaces it with a note saying why it can't be used.
 export default function MessageBox({ value, onChange, onSend, onStop, canSend, busy, stopping, locked,
-  placeholder, inputRef, onAttach, above }: {
+  placeholder, inputRef, onAttach, above, hint }: {
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
@@ -20,6 +20,7 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onAttach?: () => void; // no handler yet: the attach button is a disabled placeholder
   above?: ReactNode; // shown above the text, inside the box (pending Attachments)
+  hint?: string; // replaces the keyboard hint (e.g. "3 of 10 files")
 }) {
   useLayoutEffect(() => {
     const t = inputRef.current;
@@ -53,7 +54,7 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
       <div className="message-box-row">
         <button type="button" className="attach" aria-label="Attach files" title="Attach files"
           onClick={onAttach} disabled={!onAttach}><Paperclip size={18} aria-hidden="true" /></button>
-        <span className="hint">Enter to send · Shift+Enter for a new line</span>
+        <span className="hint">{hint ?? "Enter to send · Shift+Enter for a new line"}</span>
         {busy
           ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={onStop}
               disabled={stopping} aria-busy={stopping}><Square size={13} fill="currentColor" aria-hidden="true" /></button>
