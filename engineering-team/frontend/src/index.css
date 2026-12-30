@@ -98,6 +98,12 @@ span.crumb-home { color: var(--et-text); font-weight: 600; }
 .session-date { margin-left: .35rem; font-size: var(--et-text-xs); color: var(--et-muted); background: var(--et-chip);
   border-radius: 999px; padding: .15rem .55rem; white-space: nowrap; }
 .top-actions { display: flex; align-items: center; gap: .25rem; margin-left: auto; }
+/* The top bar's buttons sit at the right edge: Pico centres a tooltip under its button, and the
+   hidden tooltip still takes up layout, so it widened the page. Right-align the bubble so it opens
+   leftwards (the caret stays centred under the button). */
+.top-actions [data-tooltip][data-placement=bottom]::before { left: auto; right: 0; transform: translate(0, .25rem); }
+.top-actions [data-tooltip][data-placement=bottom]:is(:hover, :focus)::before {
+  --pico-tooltip-slide-to: translate(0, .25rem); transform: translate(0, -.75rem); }
 .icon-button, .icon-button[data-tooltip] { display: inline-flex; align-items: center; justify-content: center;
   width: 36px; height: 36px; padding: 0; margin: 0; border: 0; border-radius: var(--et-radius);
   background: transparent; color: var(--et-muted); box-shadow: none; cursor: pointer; flex: none; }
