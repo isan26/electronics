@@ -186,3 +186,55 @@ Questions:
 
 1. How should the stands stack? (A) Empty stands fit closely into each other for storage, or (B) stands with tiles in them stack on top of each other, like shelves? If you can, also say how many you want to stack. (asked by Lead; suggested default: A: empty stands fit closely into each other for storage, in a neat pile of at least 4)
 
+## User
+
+Option A, also, just do an L shape with a wider angle and handle the center of gravity so the tiles don't flip
+
+## Crew
+
+I've reworked the stand as a plain L with a wider 108° angle and moved the centre of gravity well inside the base. By calculation, it won't tip either way on a level table with 0 to 10 tiles. **A light backward push at the top of the tiles can still knock it over**, though it takes more force than before. Nothing has been sliced or printed yet.
+
+**Design**
+
+| | Previous | New |
+|---|---|---|
+| Opening angle | 105° | **108°** |
+| Size (W x D x H) | 254 x 28.7 x 32 mm | **254 x 42.1 x 31.5 mm** |
+| Base behind the back | 6 mm | **8 mm** |
+| Base in front of the back | 18 mm | **30 mm** |
+
+It also has four 0.4 mm grooves in the base for grip. Only the rear one touches a leaning tile.
+
+**Tipping (calculated with 22 g tiles)**
+
+| | Previous | New |
+|---|---|---|
+| Backward push to tip, 10 tiles | 0.34 N | **0.46 N** (about 47 grams of force) |
+| Backward push to tip, 1 tile | 0.10 N | **0.19 N** (about 19 grams of force) |
+| Backward table tilt to tip, 10 tiles | 15° | **20°** |
+
+Each tile also rests more firmly against the back. However, one can fall forward if the table tilts forward about 11°.
+
+**Stacking empty stands**
+- **Pile:** stack up to 4. That pile is 41 mm high x 74 mm deep and much steadier than before, with an 11.2 mm tipping margin instead of 2 mm.
+- **Fit:** there is now a 0.3 mm gap, so printed stands should nest without jamming.
+- **Trade-off:** the pile still isn't vertical. Each stand sits 10.5 mm further forward than the one below (it was 8.3 mm), because the longer rear base that helps prevent tipping also pushes the next stand forward.
+
+**Printing**
+- Print it base down, without supports, turned 45° on the bed.
+- The P1S is the easier choice. On the Ender 3 V3 SE, a 3 mm brim leaves under 2 mm per side, so turn off the skirt and check that the purge line doesn't cross the part.
+
+**Test first:** print two short pieces, about two tiles wide. Use them to check the grip, how easily they tip and how they nest. End tiles can still slide off sideways because there are no end walls.
+
+**Assumptions**
+- All 10 tiles stand in one row on their 25 mm edge.
+- Tiles weigh 8–35 g and average no more than about 25.4 mm wide.
+- You're printing in PLA with a 0.4 mm nozzle and 0.2 mm layers.
+
+**In the Change Set for your approval**
+- `hardware/domino_stand.stl`: open this in your slicer
+- `hardware/domino_stand.FCStd` and `hardware/domino_stand.step`: the editable model and a version for other CAD programs
+- Updated `docs/stand-design.md`, `README.md` and Project memory
+
+QA: fail (full report under QA in the Crew panel)
+
