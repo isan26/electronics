@@ -142,7 +142,7 @@ uv run python scripts/demo_server.py        # http://127.0.0.1:8766/; --port, --
 - **Domino Stand**: a new-Project Session whose scaffold was approved, then Mechanical waiting on
   the bed-size Question.
 - **Fume Extractor**: a Session with a pending Change Set (QA pass).
-- **Bench Power Supply**, **Tile Counter**: plain Projects for the picker; "Create new project" or
+- **Bench Power Supply**, **Tile Counter**: plain Projects for the picker; "New project" or
   New Session gives an empty Session.
 
 Any new message gets a short scripted reply. Nothing is saved outside the demo folder (a temp

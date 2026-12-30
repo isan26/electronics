@@ -68,3 +68,11 @@ def test_single_page_has_no_navigation(projects_root, make_client):
         mkproject(projects_root, f"p{i}")
     p = make_client().get("/api/projects").json()
     assert p["pages"] == 1 and not p["has_next"] and not p["has_previous"]
+
+
+def test_page_reports_total_projects(projects_root, make_client):
+    for i in range(14):
+        mkproject(projects_root, f"p{i:02d}")
+    c = make_client()
+    assert c.get("/api/projects?page=1").json()["total"] == 14
+    assert c.get("/api/projects?page=2").json()["total"] == 14
