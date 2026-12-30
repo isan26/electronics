@@ -54,6 +54,26 @@ def test_propose_change_stages_without_touching_project(projects_root, make_clie
     assert "-# Widget" in changes["README.md"]["diff"]
 
 
+def test_change_set_rows_carry_line_counts(projects_root, make_client):
+    """Each file of the Change Set says how many lines it adds and removes (for the card's +/−),
+    both in the approval request and when the Session is reopened; a binary file has none."""
+    d, c, sid, ev, _ = staged_run(projects_root, make_client)
+    counts = {x["path"]: (x["added"], x["removed"]) for x in interrupt(ev)["metadata"]["changes"]}
+    # notes.txt: one line replaced; src/new.c: one new line; README.md: three lines deleted
+    assert counts == {"notes.txt": (1, 1), "src/new.c": (1, 0), "README.md": (0, 3)}
+    reopened = c.get(f"/api/sessions/{sid}").json()["pending_approval"]["changes"]
+    assert {x["path"]: (x["added"], x["removed"]) for x in reopened} == counts
+
+
+def test_binary_change_has_no_line_counts(projects_root, make_client):
+    project(projects_root)
+    c = make_client(StubLLM(responses=[tool_call("propose_change", {"path": "cad/stand.stl", "content": "solid x\n"}),
+                                       "Exported the stand."]))
+    ev = send(c, start(c), "export")
+    (row,) = interrupt(ev)["metadata"]["changes"]
+    assert row["diff"] is None and row["added"] is None and row["removed"] is None
+
+
 def test_run_without_changes_does_not_pause(projects_root, make_client):
     project(projects_root)
     c = make_client(StubLLM(responses=["just talking"]))

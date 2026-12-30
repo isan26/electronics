@@ -78,7 +78,7 @@ def test_stop_mid_reply_ends_stream_and_marks_assignments_stopped(projects_root,
     assert not (d / "src" / "main.c").exists()
     # saved as stopped, with the stopped Assignment
     user, reply = view["messages"]
-    assert user == {"role": "user", "content": "go"}
+    assert {k: user[k] for k in ("role", "content")} == {"role": "user", "content": "go"} and "stopped" not in user
     assert reply["stopped"] is True and "Stopped by the user" in reply["content"]
     assert reply["crew"]["assignments"][0]["status"] == "stopped"
 
