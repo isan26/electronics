@@ -1,5 +1,147 @@
-/* Pico CSS (imported in main.tsx) does the base styling; this file only
-   covers layout and what Pico has no component for: diffs, the STL viewer, the Crew panel. */
+/* Pico CSS (imported in main.tsx) does the base styling. This file sets the app's palette and type
+   scale as custom properties over Pico, the app shell (top bar, banners, icon buttons), and what Pico
+   has no component for: diffs, the STL viewer, the Crew panel. */
+
+/* -- Palette tokens (from the mockups). Same selectors as Pico's themes: data-theme wins, else the system. */
+:root:not([data-theme="dark"]), [data-theme="light"] {
+  color-scheme: light;
+  --et-ground: #f6f7f9; --et-surface: #ffffff; --et-subtle: #f9fafb; --et-chip: #eef0f3;
+  --et-border: #e4e7eb; --et-border-strong: #d3d8de;
+  --et-text: #1a1d21; --et-muted: #5c6470; --et-faint: #9aa2ad;
+  --et-accent: #0b63c1; --et-accent-hover: #084c94; --et-accent-soft: #e6f0fb; --et-on-accent: #ffffff;
+  --et-user-bg: #0b63c1; --et-user-text: #ffffff;
+  --et-ok: #1f8f4e; --et-ok-text: #1b7a43; --et-ok-bg: #e7f5ec;
+  --et-warn: #d97706; --et-warn-text: #6b4a00; --et-warn-bg: #fff6e0;
+  --et-error: #b42318; --et-error-bg: #fdecea; --et-mod: #9a5b00;
+  --et-shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 4px 12px rgba(16, 24, 40, .06);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) {
+  color-scheme: dark;
+  --et-ground: #121417; --et-surface: #1a1d22; --et-subtle: #16191d; --et-chip: #252a31;
+  --et-border: #2a2f36; --et-border-strong: #363c45;
+  --et-text: #e7eaee; --et-muted: #9ba4b0; --et-faint: #6b7480;
+  --et-accent: #4f9cf0; --et-accent-hover: #7ab4f4; --et-accent-soft: #1c2b3d; --et-on-accent: #0b1520;
+  --et-user-bg: #1f4f86; --et-user-text: #ffffff;
+  --et-ok: #3fbf73; --et-ok-text: #5fd08b; --et-ok-bg: #173323;
+  --et-warn: #f0a43c; --et-warn-text: #f1cf7a; --et-warn-bg: #2d2410;
+  --et-error: #f38b81; --et-error-bg: #3a1d1b; --et-mod: #e9b45c;
+  --et-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .35);
+} }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --et-ground: #121417; --et-surface: #1a1d22; --et-subtle: #16191d; --et-chip: #252a31;
+  --et-border: #2a2f36; --et-border-strong: #363c45;
+  --et-text: #e7eaee; --et-muted: #9ba4b0; --et-faint: #6b7480;
+  --et-accent: #4f9cf0; --et-accent-hover: #7ab4f4; --et-accent-soft: #1c2b3d; --et-on-accent: #0b1520;
+  --et-user-bg: #1f4f86; --et-user-text: #ffffff;
+  --et-ok: #3fbf73; --et-ok-text: #5fd08b; --et-ok-bg: #173323;
+  --et-warn: #f0a43c; --et-warn-text: #f1cf7a; --et-warn-bg: #2d2410;
+  --et-error: #f38b81; --et-error-bg: #3a1d1b; --et-mod: #e9b45c;
+  --et-shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 14px rgba(0, 0, 0, .35);
+}
+
+/* -- Type scale: about 15 px base, Inter (bundled by @fontsource-variable/inter, no CDN). */
+:root {
+  --et-font: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --et-text-xs: .75rem; --et-text-sm: .8125rem; --et-text-md: .875rem; --et-text-base: 1rem;
+  --et-text-lg: 1.125rem; --et-text-xl: 1.375rem;
+  --et-radius: 8px; --et-radius-lg: 12px; --et-space: .75rem;
+}
+
+/* -- Pico over the tokens. `:root:root:root` outranks Pico's theme selectors, so these apply in both themes. */
+:root:root:root {
+  --pico-font-family: var(--et-font); --pico-font-family-sans-serif: var(--et-font);
+  --pico-font-size: 93.75%; /* 15 px; also overrides Pico's per-breakpoint growth */
+  --pico-line-height: 1.55; --pico-border-radius: var(--et-radius);
+  --pico-spacing: var(--et-space); --pico-typography-spacing-vertical: .9rem;
+  --pico-form-element-spacing-vertical: .5rem; --pico-form-element-spacing-horizontal: .75rem;
+  --pico-background-color: var(--et-ground); --pico-color: var(--et-text);
+  --pico-h1-color: var(--et-text); --pico-h2-color: var(--et-text); --pico-h3-color: var(--et-text);
+  --pico-muted-color: var(--et-muted); --pico-muted-border-color: var(--et-border);
+  --pico-primary: var(--et-accent); --pico-primary-hover: var(--et-accent-hover);
+  --pico-primary-background: var(--et-accent); --pico-primary-border: var(--et-accent);
+  --pico-primary-hover-background: var(--et-accent-hover); --pico-primary-hover-border: var(--et-accent-hover);
+  --pico-primary-inverse: var(--et-on-accent);
+  --pico-primary-underline: color-mix(in srgb, var(--et-accent) 50%, transparent);
+  --pico-primary-focus: color-mix(in srgb, var(--et-accent) 35%, transparent);
+  --pico-card-background-color: var(--et-surface); --pico-card-sectioning-background-color: var(--et-subtle);
+  --pico-card-border-color: var(--et-border); --pico-card-box-shadow: 0 0 0 1px var(--et-border);
+  --pico-form-element-background-color: var(--et-surface); --pico-form-element-border-color: var(--et-border-strong);
+  --pico-form-element-active-background-color: var(--et-surface); --pico-form-element-focus-color: var(--pico-primary-focus);
+  --pico-form-element-active-border-color: var(--et-accent); --pico-form-element-placeholder-color: var(--et-faint);
+  --pico-dropdown-background-color: var(--et-surface); --pico-dropdown-border-color: var(--et-border);
+  --pico-code-background-color: var(--et-chip); --pico-table-border-color: var(--et-border);
+  --pico-ins-color: var(--et-ok-text); --pico-del-color: var(--et-error);
+  --pico-mark-background-color: var(--et-warn-bg); --pico-mark-color: var(--et-warn-text);
+}
+body { font-size: var(--et-text-base); }
+h1 { font-size: var(--et-text-xl); } h2 { font-size: var(--et-text-lg); } h3 { font-size: var(--et-text-base); }
+
+/* -- Focus: every control shows a visible ring on keyboard focus. */
+:where(a, button, summary, [tabindex], [role="button"]):focus-visible {
+  outline: 2px solid var(--et-accent); outline-offset: 2px; box-shadow: none;
+}
+
+/* -- App shell: the top bar, icon buttons, banners. */
+.top-bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; align-items: center;
+  gap: .25rem .75rem; min-height: 3.5rem; padding: .5rem 1.25rem; box-sizing: border-box;
+  background: var(--et-surface); border-bottom: 1px solid var(--et-border); }
+.breadcrumb { display: flex; justify-content: flex-start; align-items: center; gap: .4rem; min-width: 0; flex: 1 1 auto; font-size: var(--et-text-md); }
+.crumb-home { display: inline-flex; align-items: center; gap: .6rem; color: var(--et-muted); font-weight: 500;
+  text-decoration: none; white-space: nowrap; border-radius: 6px; }
+a.crumb-home:hover { color: var(--et-text); }
+span.crumb-home { color: var(--et-text); font-weight: 600; }
+.brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 7px; background: var(--et-accent); color: var(--et-on-accent); flex: none; }
+.crumb-sep { color: var(--et-faint); flex: none; }
+.crumb-current { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-date { margin-left: .35rem; font-size: var(--et-text-xs); color: var(--et-muted); background: var(--et-chip);
+  border-radius: 999px; padding: .15rem .55rem; white-space: nowrap; }
+.top-actions { display: flex; align-items: center; gap: .25rem; margin-left: auto; }
+.icon-button, .icon-button[data-tooltip] { display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; margin: 0; border: 0; border-radius: var(--et-radius);
+  background: transparent; color: var(--et-muted); box-shadow: none; cursor: pointer; flex: none; }
+.icon-button[data-tooltip] { border-bottom: 0; }
+.icon-button:hover:not(:disabled) { background: var(--et-chip); color: var(--et-text); }
+.icon-button:disabled { opacity: .45; cursor: default; }
+[data-tooltip]::before { font-size: var(--et-text-xs); }
+.icon-button[aria-expanded="true"]::before, .icon-button[aria-expanded="true"]::after { display: none; }
+.menu { position: relative; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 18rem; max-height: 60vh;
+  overflow-y: auto; margin: 0; padding: .3rem; list-style: none; background: var(--et-surface);
+  border: 1px solid var(--et-border); border-radius: var(--et-radius-lg); box-shadow: var(--et-shadow); }
+.menu-list li { list-style: none; margin: 0; }
+.menu-list button { display: flex; width: 100%; gap: .6rem; align-items: baseline; margin: 0; padding: .45rem .6rem;
+  border: 0; border-radius: 6px; background: transparent; color: var(--et-text); text-align: left;
+  font-size: var(--et-text-md); box-shadow: none; }
+.menu-list button:hover, .menu-list button[aria-current] { background: var(--et-chip); }
+.menu-date { color: var(--et-muted); font-variant-numeric: tabular-nums; flex: none; }
+.menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-tag { font-size: var(--et-text-xs); color: var(--et-ok-text); }
+.menu-empty { padding: .45rem .6rem; color: var(--et-muted); font-size: var(--et-text-md); }
+.banner { display: flex; align-items: center; gap: .6rem; padding: .35rem 1.25rem; font-size: var(--et-text-sm);
+  border-bottom: 1px solid var(--et-border); }
+.banner.warn { background: var(--et-warn-bg); color: var(--et-warn-text); }
+.banner.info { background: var(--et-accent-soft); color: var(--et-text); }
+.banner a { color: inherit; font-weight: 500; white-space: nowrap; }
+.banner-icon { flex: none; }
+.banner-text { min-width: 0; }
+.banner-dismiss { margin: 0 0 0 auto; padding: 0; width: 28px; height: 28px; flex: none; display: inline-flex;
+  align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent;
+  color: inherit; box-shadow: none; }
+.banner-dismiss:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.page { padding-top: 1.5rem; padding-bottom: 2rem; }
+.page-title { font-size: var(--et-text-xl); margin-bottom: 1rem; }
+dialog > article.workshop { max-width: 48rem; width: 100%; }
+dialog > article.workshop > header { position: relative; padding-right: 3rem; }
+dialog > article.workshop h2 { margin: 0 0 .25rem; }
+.dialog-close { position: absolute; top: .6rem; right: .6rem; }
+@media (max-width: 560px) {
+  .top-bar { padding: .4rem .75rem; }
+  .crumb-home-text { display: none; }
+  .banner { padding: .35rem .75rem; }
+}
+
 .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--pico-spacing); }
 .card { margin: 0; min-height: 140px; display: flex; flex-direction: column; gap: .5rem; cursor: pointer;
   transition: border-color .15s, box-shadow .15s; border: 1px solid transparent; }
@@ -8,19 +150,14 @@
 .card p { margin: 0; flex: 1; color: var(--pico-muted-color); }
 .card small { color: var(--pico-muted-color); }
 .card.new { justify-content: center; align-items: center; background: var(--pico-primary-background); }
-.card.new h2 { color: var(--pico-primary-inverse); }
+.card.new h2 { color: var(--pico-primary-inverse); display: flex; align-items: center; gap: .4rem; }
 .pager { justify-content: center; gap: 1rem; margin-top: 1.5rem; }
 .error { color: var(--pico-del-color); }
-.theme-menu { margin: 0; text-transform: capitalize; }
-.theme-menu summary { min-width: 8rem; }
-.theme-menu label { cursor: pointer; }
 
-.session > header { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
-.session > header h1 { flex: 1; margin: 0; font-size: 1.5rem; }
-.session > header > * { margin: 0; width: auto; }
+.session { padding-top: .5rem; }
 .chat { display: flex; flex-direction: column; gap: 0.75rem; margin: 1rem 0; }
 .msg { padding: 0.5rem 0.9rem; border-radius: var(--pico-border-radius); max-width: 80ch; }
-.msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--pico-primary-background); color: var(--pico-primary-inverse); }
+.msg.user { align-self: flex-end; white-space: pre-wrap; background: var(--et-user-bg); color: var(--et-user-text); }
 .msg.assistant { align-self: flex-start; background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow); }
 .msg.stopped { border-left: 3px solid var(--pico-del-color); }
 .markdown > :last-child { margin-bottom: 0; }
@@ -32,11 +169,9 @@
 .session form button { width: auto; }
 .changeset { margin: 0.5rem 0; }
 .diff { overflow-x: auto; font-size: 0.8em; padding: 0.5rem; }
-.diff .add { color: #1a7f37; } .diff .del { color: #cf222e; }
-[data-theme="dark"] .diff .add { color: #3fb950; } [data-theme="dark"] .diff .del { color: #f85149; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .diff .add { color: #3fb950; } :root:not([data-theme="light"]) .diff .del { color: #f85149; } }
+.diff .add { color: var(--et-ok-text); } .diff .del { color: var(--et-error); }
 .decide { display: flex; gap: 0.5rem; margin-top: 0.5rem; } .decide > * { margin: 0; width: auto; } .decide input { flex: 1; }
-.banner { background: var(--pico-mark-background-color); color: var(--pico-mark-color); padding: 0.5rem 0.75rem; border-radius: var(--pico-border-radius); }
+.check-mark { vertical-align: -2px; }
 .check.ok { color: var(--pico-ins-color); } .check.fail { color: var(--pico-del-color); font-weight: 600; } .check.skip { color: var(--pico-muted-color); }
 .stl { width: 100%; height: 320px; margin: 0.5rem 0; }
 .kicad-preview { width: 100%; max-height: 480px; object-fit: contain; background: #fff; margin: 0.5rem 0; }
@@ -65,7 +200,7 @@
 .crew-panel .task, .crew-panel .answer > :not(summary) { font-size: .8rem; color: var(--pico-muted-color); }
 .crew-panel .calls { list-style: none; margin: .2rem 0; padding: 0; font-size: .75rem; }
 .crew-panel .calls li { list-style: none; margin: .1rem 0; display: flex; gap: .35rem; align-items: baseline; overflow-wrap: anywhere; }
-.crew-panel .calls .mark { flex: none; width: 1em; color: var(--pico-ins-color); }
+.crew-panel .calls .mark { flex: none; width: 1em; color: var(--et-ok); display: inline-flex; align-self: center; }
 .crew-panel .calls .args { color: var(--pico-muted-color); }
 .crew-panel .fold, .crew-panel .strip-note { display: none; }
 .crew-panel .earlier { margin: 0 0 .4rem; font-size: .8rem; }
@@ -75,7 +210,7 @@
   .session-body { grid-template-columns: 1fr; }
   .crew-panel { order: -1; position: static; max-height: 40vh; margin: .5rem 0; padding: .4rem .75rem; }
   .crew-panel h2 { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
-  .crew-panel .fold { display: inline; padding: 0 .3rem; margin: 0; width: auto; font-size: .85rem;
+  .crew-panel .fold { display: inline-flex; align-items: center; padding: 0 .3rem; margin: 0; width: auto; font-size: .85rem;
     background: none; border: none; color: inherit; }
   .crew-panel.folded .strip-note { display: inline; color: var(--pico-muted-color); font-weight: normal; }
   .crew-panel.folded > :not(h2) { display: none; }

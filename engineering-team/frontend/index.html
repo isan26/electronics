@@ -7,7 +7,7 @@
     <meta name="color-scheme" content="light dark" />
     <title>Engineering Team</title>
     <script>
-      // Apply the stored theme before first paint (see src/ThemeMenu.tsx).
+      // Apply the stored theme before first paint (see src/themes.ts), so a reload does not flash.
       try {
         var m = localStorage.getItem("et-mode");
         if (m === "light" || m === "dark") document.documentElement.dataset.theme = m;

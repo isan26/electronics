@@ -2,7 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
 import StlViewer from "./StlViewer";
 import Markdown from "./Markdown";
-import ThemeMenu from "./ThemeMenu";
+import { Check, Minus, Plus, X } from "lucide-react";
+import TopBar from "./TopBar";
+import IconButton from "./IconButton";
+import PastSessions, { type Summary } from "./PastSessions";
+import { Banner, ToolBanner } from "./Banner";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
@@ -15,7 +19,6 @@ type Change = { path: string; action: "add" | "change" | "delete"; diff: string 
 // A Question the Lead or a Specialist raised instead of guessing; default is null when there is none.
 type Question = { number: number; text: string; asked_by: string; default: string | null };
 type GitFile = { status: string; path: string };
-type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
 type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
 type View = Summary & { messages: { role: string; content: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
 
@@ -23,7 +26,8 @@ type ProjectRef = { id: string; title: string };
 
 // `project` is null for "Create new project": the Session starts without one and moves onto
 // the new Project once its scaffold Change Set is approved.
-export default function Session({ project: initial, onBack }: { project: ProjectRef | null; onBack: () => void }) {
+export default function Session({ project: initial, onBack, onWorkshop }:
+  { project: ProjectRef | null; onBack: () => void; onWorkshop: () => void }) {
   const [project, setProject] = useState<ProjectRef | null>(initial);
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -37,8 +41,7 @@ export default function Session({ project: initial, onBack }: { project: Project
   const [reason, setReason] = useState("");
   const [past, setPast] = useState<Summary[]>([]);
   const [readOnly, setReadOnly] = useState(false);
-  const [cad, setCad] = useState<{ available: boolean; message: string } | null>(null);
-  const [kicad, setKicad] = useState<{ available: boolean; message: string } | null>(null);
+  const [created, setCreated] = useState<string | null>(null); // the shown Session's start, for the top bar
   const sessionId = agentRef.current?.threadId;
   const latestReply = [...items].reverse().find((x) => x.kind === "assistant");
   const shown = picked ? items.find((x) => x.id === picked) : undefined;
@@ -49,6 +52,7 @@ export default function Session({ project: initial, onBack }: { project: Project
   function show(v: View) {
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     setReadOnly(v.read_only);
+    setCreated(v.created);
     const xs: Item[] = v.messages.flatMap((m, n): Item[] => [
       { kind: m.role === "user" ? "user" : "assistant", id: `h${n}`, text: m.content,
         crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped },
@@ -64,11 +68,6 @@ export default function Session({ project: initial, onBack }: { project: Project
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
   const create = () => fetch(base ?? "/api/sessions", { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
-
-  useEffect(() => {
-    fetch("/api/cad/status").then(json).then(setCad).catch(() => {});
-    fetch("/api/kicad/status").then(json).then(setKicad).catch(() => {});
-  }, []);
 
   useEffect(() => {
     // Continue the Project's active Session if there is one, else start a new one.
@@ -206,22 +205,19 @@ export default function Session({ project: initial, onBack }: { project: Project
   }
 
   return (
+    <>
+    <TopBar project={project?.title ?? "New project"} onHome={onBack} onWorkshop={onWorkshop}
+      date={created ? shortDate(created) : undefined} dateTitle={created ?? undefined}
+      actions={project && (
+        <>
+          <IconButton label="New Session" onClick={create} disabled={busy}><Plus size={18} aria-hidden="true" /></IconButton>
+          <PastSessions sessions={past} current={sessionId} onPick={reopen} />
+        </>
+      )} />
+    <ToolBanner tool="cad" />
+    <ToolBanner tool="kicad" />
+    {readOnly && <Banner tone="info">Read-only: another Session is active on this Project.</Banner>}
     <main className="container session">
-      <header>
-        <button className="secondary outline" onClick={onBack}>← Projects</button>
-        <h1>{project?.title ?? "New project"}</h1>
-        {project && <button className="secondary" onClick={create} disabled={busy}>New Session</button>}
-        {project && <select value="" onChange={(e) => e.target.value && reopen(e.target.value)}>
-          <option value="">Past Sessions…</option>
-          {past.map((x) => (
-            <option key={x.id} value={x.id}>{x.created.slice(0, 10)} {x.title ?? "(empty)"}{x.active ? " (active)" : ""}</option>
-          ))}
-        </select>}
-        <ThemeMenu />
-      </header>
-      {cad && !cad.available && <p className="banner">{cad.message}</p>}
-      {kicad && !kicad.available && <p className="banner">{kicad.message}</p>}
-      {readOnly && <p className="error">Read-only: another Session is active on this Project.</p>}
       <div className="session-body">
       <div className="conversation">
       <div className="chat">
@@ -238,7 +234,7 @@ export default function Session({ project: initial, onBack }: { project: Project
                   <strong>Verification: {it.verification.ok ? "pass" : "FAIL"}</strong>
                   <ul>{it.verification.checks.map((c) => (
                     <li key={c.name} className={`check ${c.status === "pass" ? "ok" : c.status === "fail" ? "fail" : "skip"}`}>
-                      {c.status === "pass" ? "✓" : c.status === "fail" ? "✗" : "–"} {c.name}
+                      <CheckMark status={c.status === "pass" ? "ok" : c.status === "fail" ? "fail" : "skip"} /> {c.name}
                       {c.messages.length > 0 && <ul>{c.messages.map((m, n) => <li key={n}>{m}</li>)}</ul>}
                     </li>))}</ul>
                 </div>
@@ -253,7 +249,7 @@ export default function Session({ project: initial, onBack }: { project: Project
                 <details key={c.path} open={it.state === "open"}>
                   <summary>{c.action} {c.path}
                     {c.check && <span className={c.check.ok ? "check ok" : "check fail"}>
-                      {c.check.ok ? " ✓ Parametric Model" : ` ✗ failing: ${c.check.problems.join("; ")}`}</span>}
+                      {" "}<CheckMark status={c.check.ok ? "ok" : "fail"} />{c.check.ok ? " Parametric Model" : ` failing: ${c.check.problems.join("; ")}`}</span>}
                   </summary>
                   {c.preview === "stl" && it.state === "open" && sessionId &&
                     <StlViewer url={`/api/sessions/${sessionId}/staged/${c.path.split("/").map(encodeURIComponent).join("/")}`} />}
@@ -308,7 +304,16 @@ export default function Session({ project: initial, onBack }: { project: Project
         onLatest={() => setPicked(null)} />
       </div>
     </main>
+    </>
   );
+}
+
+// "29 Dec" for a Session started this year, "29 Dec 2025" otherwise.
+function shortDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year });
 }
 
 // The Questions of one reply, numbered, with who asked and the suggested default.
@@ -349,4 +354,10 @@ function KicadPreview({ url }: { url: string }) {
     }).catch(() => setError("Preview unavailable."));
   }, [url]);
   return error ? <p className="preview-missing">{error}</p> : <img className="kicad-preview" src={url} alt="KiCad preview" />;
+}
+
+// A pass/fail/not-checked mark for verification checks and Parametric Model checks.
+function CheckMark({ status }: { status: "ok" | "fail" | "skip" }) {
+  const Icon = status === "ok" ? Check : status === "fail" ? X : Minus;
+  return <Icon size={14} className="check-mark" aria-label={status === "ok" ? "pass" : status === "fail" ? "fail" : "not checked"} />;
 }

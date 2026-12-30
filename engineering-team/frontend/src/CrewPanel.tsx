@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Markdown from "./Markdown";
 
 // The Crew panel: the Lead, the six Specialists and QA, with the current reply's Assignments.
@@ -51,7 +52,7 @@ function Calls({ calls }: { calls: ToolCall[] }) {
     <ul className="calls">
       {calls.map((c) => (
         <li key={c.id} className={c.done ? "done" : "pending"} title={c.done ? "finished" : "pending"}>
-          <span className="mark" aria-busy={!c.done}>{c.done ? "✓" : ""}</span>
+          <span className="mark" aria-busy={!c.done}>{c.done ? <Check size={12} aria-hidden="true" /> : ""}</span>
           <code>{c.name}</code> <span className="args">{brief(c.args)}</span>
         </li>
       ))}
@@ -73,7 +74,7 @@ export default function CrewPanel({ crew, earlier, onLatest }: { crew: CrewState
     <aside className={`crew-panel${folded ? " folded" : ""}`} aria-label="Crew">
       <h2>
         <button type="button" className="fold" aria-expanded={!folded} onClick={() => setFolded(!folded)}>
-          {folded ? "▸" : "▾"}
+          {folded ? <ChevronRight size={16} aria-label="Show the Crew" /> : <ChevronDown size={16} aria-label="Hide the Crew" />}
         </button>
         Crew{earlier && " — earlier reply"}
         <small className="strip-note">{working.length ? ` ${working.join(", ")} working` : ` ${crew.assignments.length} Assignments`}</small>

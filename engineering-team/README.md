@@ -63,8 +63,8 @@ each reply, the same pass that proposes Memory updates also proposes Workshop Pr
 facts (answers to the Crew's Questions about your equipment, or things you mention in passing such as
 "I just got a P1S") go to the profile, not Memory, and a contradicting fact replaces the old line. If
 nothing else was staged, the profile update comes as a Change Set of its own. The Lead checks the
-profile first before asking you anything. The **Workshop Profile** link in the project picker shows it
-read-only.
+profile first before asking you anything. The **Workshop Profile** button (wrench icon) in the top bar
+shows it read-only.
 
 Per Project, in `<Project>/.crew/`:
 
@@ -127,6 +127,27 @@ if they are not on PATH. A missing tool shows as "not checked". Upload/flash/mon
 ```sh
 uv run pytest                      # offline: stub LLM, fake FreeCAD/KiCad, no API key needed
 ```
+
+## Demo server
+
+To look at the UI (or screenshot it) without an API key, run the demo server. It starts the app
+with the stub LLM, fake FreeCAD/KiCad (reported missing, so their banners show) and scripted
+replies, on a throwaway repository:
+
+```sh
+(cd frontend && npm run build)
+uv run python scripts/demo_server.py        # http://127.0.0.1:8766/; --port, --root <empty folder>
+```
+
+- **Domino Stand**: a new-Project Session whose scaffold was approved, then Mechanical waiting on
+  the bed-size Question.
+- **Fume Extractor**: a Session with a pending Change Set (QA pass).
+- **Bench Power Supply**, **Tile Counter**: plain Projects for the picker; "Create new project" or
+  New Session gives an empty Session.
+
+Any new message gets a short scripted reply. Nothing is saved outside the demo folder (a temp
+folder by default), and your own `workshop.md` is not touched. Scenes are set up in `build_demo()`
+in `scripts/demo_server.py`.
 
 ## Known limitations
 
