@@ -67,6 +67,9 @@ number is not in the panel's data); assignment cards sit under their member inst
 Assignments stay readable. Dark mode uses the dark tokens throughout; at 420 px the strip still folds and the card
 fits.
 
-**Manual check.** Summaries are focusable and toggle with Enter/Space; a card's open state follows the Assignment
-(it folds itself when the Assignment finishes) and otherwise stays as the user set it. `uv run pytest`: 104 passed.
+**Manual check.** The cards are native `<details>`, so their summaries are focusable and keyboard-toggleable. The
+`open` prop follows the Assignment's state (open while working or waiting, folded once finished); between changes
+it stays as the user set it. The live fold-on-finish transition was not checked in the browser (the scripted run
+starts and finishes Firmware's Assignment at once). After merging ticket 23: `check24.mjs` 13/13 (picker selector
+updated for the new `.project-card`), `merged-*` screenshots taken; `uv run pytest`: 105 passed. Before the merge: 104 passed.
 `npm run build` ok; `npm run lint` 0 errors (7 warnings, all existing ones in `Session.tsx` and `CrewPanel.tsx`).
