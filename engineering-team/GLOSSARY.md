@@ -24,6 +24,10 @@ _Avoid_: Worker, sub-agent
 One piece of work the **Lead** hands to one **Specialist** during a reply, together with what the **Specialist** did and what it reported back.
 _Avoid_: Task, sub-agent run, delegation
 
+**Attachment**:
+A file the user adds to a message as context for the **Crew**, such as a datasheet, photo or sketch; it is not part of the **Project** unless a **Change Set** adds it.
+_Avoid_: Upload, file, document
+
 **Change Set**:
 A group of proposed file changes to a **Project** that the user approves or rejects as a whole before any file is written.
 _Avoid_: Patch, diff, edit
