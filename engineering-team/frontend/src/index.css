@@ -186,14 +186,6 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow);
   border-radius: var(--pico-border-radius); padding: .75rem; margin: 1rem 0; }
 .crew-panel h2 { font-size: 1rem; margin: 0 0 .5rem; }
-.crew-panel .member { border-top: 1px solid var(--pico-muted-border-color); padding: .4rem 0; margin: 0; }
-.crew-panel .member > header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
-.crew-panel .member.idle > header strong { color: var(--pico-muted-color); font-weight: normal; }
-.crew-panel .status { font-size: .75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--pico-muted-color); }
-.crew-panel .status.working { color: var(--pico-primary); }
-.crew-panel .status.done { color: var(--pico-ins-color); }
-.crew-panel .assignment { margin: .3rem 0 .3rem .5rem; padding-left: .5rem; border-left: 2px solid var(--pico-primary-border); }
-.crew-panel .assignment.error, .crew-panel .assignment.stopped { border-left-color: var(--pico-del-color); }
 .crew-panel details { margin: .2rem 0; }
 .crew-panel details summary { font-size: .85rem; }
 .crew-panel details summary::after { margin-top: .1rem; }
@@ -226,3 +218,34 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .questions footer { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
 .questions footer button { width: auto; margin: 0; }
 .questions .decide-first { color: var(--pico-color); }
+
+/* ---- Crew panel: role icons, status dots, Assignment cards (ticket 24) ---- */
+.crew-panel .member { padding: .1rem 0; margin: 0; }
+.crew-panel .member > header { display: flex; align-items: center; gap: .6rem; padding: .35rem .5rem; border-radius: 8px; }
+.crew-panel .member > header strong { font-weight: 500; }
+.crew-panel .member[data-state="idle"] > header strong { color: var(--et-muted); font-weight: 400; }
+.crew-panel .role-icon { flex: none; color: var(--et-text); }
+.crew-panel .member[data-state="idle"] .role-icon { color: var(--et-faint); }
+.crew-panel .member > header .state { margin-left: auto; font-size: var(--et-text-xs); color: var(--et-muted); }
+.crew-panel .member > header .dot { margin-left: auto; }
+.crew-panel .member > header .state + .dot { margin-left: 0; }
+.crew-panel .dot { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 999px; background: var(--et-faint); }
+.crew-panel .dot[data-state="working"] { background: var(--et-accent); animation: et-pulse 1.4s ease-in-out infinite; }
+.crew-panel .dot[data-state="waiting"] { background: var(--et-warn); }
+.crew-panel .dot[data-state="done"] { background: var(--et-ok); }
+.crew-panel .dot[data-state="error"], .crew-panel .dot[data-state="stopped"] { background: var(--et-error); }
+@keyframes et-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .crew-panel .dot[data-state="working"] { animation: none; } }
+.crew-panel details.assignment { margin: .25rem 0 .5rem; padding: .5rem .65rem; border: 1px solid var(--et-border);
+  border-radius: 10px; background: var(--et-surface); }
+.crew-panel details.assignment[open] { background: var(--et-subtle); }
+.crew-panel details.assignment > summary { display: flex; align-items: center; gap: .45rem; font-size: var(--et-text-sm);
+  font-weight: 500; line-height: 1.35; }
+.crew-panel details.assignment > summary > span:not(.dot) { flex: 1; min-width: 0; }
+.crew-panel details.assignment > summary::after { flex: none; margin-left: auto; }
+.crew-panel details.assignment[open] > summary { margin-bottom: .35rem; }
+.crew-panel .task p { margin-bottom: .35rem; }
+.crew-panel .calls .mark { align-self: flex-start; margin-top: .15em; }
+.crew-panel .calls code { white-space: nowrap; background: none; padding: 0; font-size: inherit; color: var(--et-text); }
+.crew-panel details.answer { margin: .3rem 0 0; }
+.crew-panel details.answer > summary { color: var(--et-accent); font-weight: 500; font-size: var(--et-text-sm); }
