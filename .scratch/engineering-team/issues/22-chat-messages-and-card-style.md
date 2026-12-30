@@ -83,3 +83,8 @@ Approve, each with a visible ring (the reason field uses Pico's focus ring); Ent
 Project" with "Uncommitted in git: none"; Reject (with a reason typed) to "Rejected, nothing applied". `uv run pytest`:
 107 passed. `npm run build` ok; `npm run lint` 0 errors (warnings: the existing ref/effect ones, including
 `KicadPreview`'s, which moved from Session.tsx into ChangeSetCard.tsx).
+
+**After merging `ui-polish-attachments`** (tickets 23, 24): one conflict in `index.css` (the old Question-card rules,
+removed here, beside ticket 24's new Crew panel section; kept 24's section, then this ticket's). `uv run pytest`: 108
+passed; build ok; lint 0 errors. `merged-domino-*` and `merged-fume-*` in the screenshot folder show the chat and
+cards unchanged beside the new Crew panel.
