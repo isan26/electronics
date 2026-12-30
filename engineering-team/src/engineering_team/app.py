@@ -32,6 +32,7 @@ from .changeset import ChangeSet, git_status
 from .config import Settings, load_settings
 from .session import STOPPED_NOTE, LlmFactory, Session, default_llm_factory, load_qa_report, make_session_flow, propose_memory
 from .store import SessionRecord
+from .inventory import ensure_inventory, read_inventory
 from .workspace import ensure_workshop_profile, read_workshop_profile
 from .questions import ReplyQuestions, close_questions
 from .scaffold import DraftRecord, ScaffoldWorkspace, sweep_draft_attachments
@@ -285,12 +286,13 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                 s.end_draft()
 
     app = FastAPI(title="Engineering Team", lifespan=lifespan)
-    ensure_workshop_profile(settings.app_dir)  # from the template, on first start only
+    ensure_workshop_profile(settings.app_dir)  # from the templates, on first start only
+    ensure_inventory(settings.app_dir)
 
     @app.get("/api/workshop")
     def workshop():
-        """The Workshop Profile, read-only (it changes only through an approved Change Set)."""
-        return {"markdown": read_workshop_profile(settings.app_dir)}
+        """The Workshop Profile and its Inventory, read-only (they change only through an approved Change Set)."""
+        return {"markdown": read_workshop_profile(settings.app_dir), "inventory": read_inventory(settings.app_dir)}
 
     @app.get("/api/projects")
     def list_projects(page: int = 1):

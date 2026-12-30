@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .inventory import INVENTORY_FILE, INVENTORY_PATH
+
 MAX_READ = 100_000
 MAX_HITS = 200
 
@@ -17,6 +19,11 @@ MAX_HITS = 200
 WORKSHOP_PATH = "@engineering-team/workshop.md"
 WORKSHOP_FILE = "workshop.md"
 WORKSHOP_TEMPLATE = "workshop.example.md"
+
+# The Workshop Profile's files a Change Set may target (alias -> (file in the app dir, name)).
+# Read tools never reach them; their content is in context.
+PROFILE_FILES = {WORKSHOP_PATH: (WORKSHOP_FILE, "the Workshop Profile"),
+                 INVENTORY_PATH: (INVENTORY_FILE, "the Inventory")}
 
 
 class PathRefused(ValueError):
@@ -50,8 +57,9 @@ class ProjectWorkspace:
     def resolve(self, path: str | None) -> Path:
         """Resolve a Project-relative path, or raise PathRefused."""
         rel = (path or ".").strip() or "."
-        if rel == WORKSHOP_PATH:
-            raise PathRefused(f"{rel!r} is the Workshop Profile: it is in your context; change it with propose_change")
+        if rel in PROFILE_FILES:
+            name = PROFILE_FILES[rel][1]
+            raise PathRefused(f"{rel!r} is {name}: it is in your context; change it with propose_change")
         p = Path(rel)
         target = (p if p.is_absolute() else self.root / p).resolve()
         if target != self.root and self.root not in target.parents:
@@ -63,7 +71,7 @@ class ProjectWorkspace:
         return target
 
     def allowed(self, path: str | None) -> bool:
-        if path == WORKSHOP_PATH and self.app_dir:
+        if path in PROFILE_FILES and self.app_dir:
             return True  # only ChangeSet stages it; resolve() refuses reading it
         try:
             self.resolve(path)

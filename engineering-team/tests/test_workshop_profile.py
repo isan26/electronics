@@ -19,7 +19,7 @@ def test_created_from_template_once_and_never_overwritten(projects_root, make_cl
     (a / "workshop.example.md").write_text(TEMPLATE)
     c = make_client()
     assert (a / "workshop.md").read_text() == TEMPLATE
-    assert c.get("/api/workshop").json() == {"markdown": TEMPLATE}
+    assert c.get("/api/workshop").json()["markdown"] == TEMPLATE
     (a / "workshop.md").write_text("# Mine\n\n- Bambu P1S\n")
     c = make_client()
     assert (a / "workshop.md").read_text() == "# Mine\n\n- Bambu P1S\n"

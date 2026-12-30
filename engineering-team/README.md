@@ -54,11 +54,16 @@ Only approval applies it to the Project. A new Project's first Change Set is its
 its row in the root README.
 
 **Workshop Profile** — `engineering-team/workshop.md` holds facts about your workshop that hold in
-every Project (printers and bed sizes, tools, stock boards and parts, filament, preferences). It is
-git-ignored; on first start the app copies the tracked template `workshop.example.md` to it (never
-overwriting). Its contents are given to the Lead and every Specialist, read fresh each run, so edits in
-your own editor are picked up. The Crew may change it only through a Change Set you approve (shown as
-`@engineering-team/workshop.md`); it is the one Engineering Team file a Change Set may touch. After
+every Project that are not things you own (preferences such as units or through-hole parts). The things
+you own (components, boards, modules, tools, printers with their bed sizes, filament) are in the
+**Inventory**, `engineering-team/inventory.csv`, one Item per row with the columns `name,value,notes`
+(quantity, package, location and specs go into `notes` as free text). Both files are git-ignored; on
+first start the app copies the tracked templates `workshop.example.md` and `inventory.example.csv` to
+them (never overwriting). Their contents are given to the Lead and every Specialist, read fresh each run,
+so edits in your own editor are picked up. The Crew may change them only through a Change Set you
+approve (shown as `@engineering-team/workshop.md` and `@engineering-team/inventory.csv`); they are the
+only Engineering Team files a Change Set may touch, neither can be deleted, and a proposed Inventory
+whose header isn't `name,value,notes` or with a row without a name is refused. After
 each reply, the same pass that proposes Memory updates also proposes Workshop Profile updates: workshop
 facts (answers to the Crew's Questions about your equipment, or things you mention in passing such as
 "I just got a P1S") go to the profile, not Memory, and a contradicting fact replaces the old line. If

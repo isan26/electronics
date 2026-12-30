@@ -26,6 +26,7 @@ from .attachments import (AttachmentStore, assignment_block, attachment_names, i
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
+from .inventory import COLUMNS, INVENTORY_PATH, parse, read_inventory_text, render
 from .workspace import WORKSHOP_PATH, PathRefused, ProjectWorkspace, read_workshop_profile
 
 CONTEXT_FILES = [
@@ -207,13 +208,22 @@ def install_path_guard() -> None:
 # -- the flow -----------------------------------------------------------------
 
 def workshop_context(ws: ProjectWorkspace) -> str:
-    """The Workshop Profile, read fresh each run, for the Lead and every Specialist."""
-    text = read_workshop_profile(ws.app_dir).strip()
-    if not text:
+    """The Workshop Profile and its Inventory, read fresh each run, for the Lead and every Specialist."""
+    if ws.app_dir is None:
         return ""
+    text = read_workshop_profile(ws.app_dir).strip()
+    raw = read_inventory_text(ws.app_dir)
+    try:
+        items = render(parse(raw)) or "(empty)"
+    except ValueError:
+        items = raw.strip()  # hand-edited into an unreadable shape: show it as it is
     return (f"## Workshop Profile ({WORKSHOP_PATH})\n\nFacts about the user's workshop that hold in every "
             "Project. Do not ask for what is here. To change it, propose_change with the path "
-            f"{WORKSHOP_PATH} and the complete new content.\n\n{text}")
+            f"{WORKSHOP_PATH} and the complete new content.\n\n{text or '(empty)'}\n\n"
+            f"## Inventory ({INVENTORY_PATH})\n\nEverything the user owns (components, boards, modules, "
+            "tools, printers, filament and other materials), one Item per line: name (value) — notes. "
+            "To change it, propose_change with the path "
+            f"{INVENTORY_PATH} and the complete new CSV, header {','.join(COLUMNS)}.\n\n{items}")
 
 
 def load_context(ws: ProjectWorkspace) -> str:

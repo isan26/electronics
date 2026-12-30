@@ -13,7 +13,8 @@ import uuid
 from pathlib import Path
 
 from .attachments import is_text
-from .workspace import WORKSHOP_FILE, WORKSHOP_PATH, PathRefused, ProjectWorkspace
+from .inventory import INVENTORY_PATH, parse
+from .workspace import PROFILE_FILES, PathRefused, ProjectWorkspace
 
 STAGING = ".crew/staging"
 BINARY_EXT = (".fcstd", ".stl", ".step", ".stp", ".brep")
@@ -58,8 +59,8 @@ class ChangeSet:
         return entries
 
     def _target(self, path: str) -> tuple[str, Path]:
-        if path == WORKSHOP_PATH and self.ws.app_dir:
-            return WORKSHOP_PATH, self.ws.app_dir / WORKSHOP_FILE  # the one target outside the Project
+        if path in PROFILE_FILES and self.ws.app_dir:
+            return path, self.ws.app_dir / PROFILE_FILES[path][0]  # the only targets outside the Project
         target = self.ws.resolve(path)
         rel = target.relative_to(self.ws.root).as_posix() if target != self.ws.root else "."
         if rel == "." or any(rel == d or rel.startswith(d + "/")
@@ -73,8 +74,13 @@ class ChangeSet:
 
     def propose(self, path: str, content: str | None, delete: bool = False) -> str:
         rel, target = self._target(path)
-        if delete and rel == WORKSHOP_PATH:
-            raise PathRefused("the Workshop Profile cannot be deleted")
+        if delete and rel in PROFILE_FILES:
+            raise PathRefused(f"{PROFILE_FILES[rel][1]} cannot be deleted")
+        if rel == INVENTORY_PATH and not delete:
+            try:
+                parse(content or "")
+            except ValueError as e:
+                raise PathRefused(f"{e}. Propose the complete corrected CSV") from None
         entries = self.entries()
         staged = self.dir / "files" / rel
         if delete:
@@ -95,8 +101,8 @@ class ChangeSet:
         """Stage a byte-for-byte copy of an Attachment at `path`, recording where it came from.
         `kind` is the Attachment's ('text' | 'pdf' | 'image'): only a text one gets a text diff."""
         rel, target = self._target(path)
-        if rel == WORKSHOP_PATH:
-            raise PathRefused("the Workshop Profile cannot be replaced by an Attachment")
+        if rel in PROFILE_FILES:
+            raise PathRefused(f"{PROFILE_FILES[rel][1]} cannot be replaced by an Attachment")
         entries = self.entries()
         staged = self.files_dir / rel
         staged.parent.mkdir(parents=True, exist_ok=True)
