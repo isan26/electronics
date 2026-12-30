@@ -21,3 +21,6 @@ __pycache__/
 *.keystore
 engineering-team/vendor/
 engineering-team/workshop.md
+
+# Engineering Team: Attachments the user sent to the Crew (kept with each Session, never committed)
+**/.crew/attachments/

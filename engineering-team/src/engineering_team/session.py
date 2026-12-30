@@ -21,6 +21,7 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from .attachments import AttachmentStore, names as attachment_names, prompt_block, sent_attachments
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
@@ -198,6 +199,8 @@ def load_context(ws: ProjectWorkspace) -> str:
 def history_line(m: dict) -> str:
     """One earlier message for the Lead's prompt; a reply's Questions are listed after it."""
     line = f"{m['role']}: {m['content']}"
+    if m.get("attachments"):
+        line += f" [Attachments: {attachment_names(m['attachments'])}]"
     for q in m.get("questions") or []:
         line += (f"\n  [Question {q['number']} (asked by {q['asked_by']}): {q['text']}"
                  + (f" Suggested default: {q['default']}" if q.get("default") else "") + "]")
@@ -209,6 +212,7 @@ def make_session_flow(
     transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
     kicad: Any = None, verifier: Any = None, cancel: threading.Event | None = None,
     questions: ReplyQuestions | None = None, open_questions: list[dict] | None = None,
+    attachments: AttachmentStore | None = None, turn_attachments: list[dict] | None = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -216,12 +220,16 @@ def make_session_flow(
     `cancel` is the Session's Stop flag: once set, no new tool, model or Specialist call starts.
     `questions` collects the Questions raised during the current reply (cleared as each starts).
     `open_questions` is the Session's persisted list of unanswered Questions (kept by the app):
-    the Lead's next turn gets them marked UNANSWERED, with the re-ask rule."""
+    the Lead's next turn gets them marked UNANSWERED, with the re-ask rule.
+    `attachments` is the Session's AttachmentStore and `turn_attachments` the records of the
+    message being answered (set by the app before each turn): the Lead's prompt lists every
+    Attachment of the Session and includes the text ones (see attachments.prompt_block)."""
     cancel = cancel if cancel is not None else threading.Event()
     questions = questions if questions is not None else ReplyQuestions()
     notes = notes if notes is not None else []
     transcript = transcript if transcript is not None else []
     open_questions = open_questions if open_questions is not None else []
+    turn_attachments = turn_attachments if turn_attachments is not None else []
     install_path_guard()
 
     @ConversationConfig(system_prompt="", trace_scope="turn")
@@ -312,6 +320,8 @@ def make_session_flow(
             try:
                 history = "\n".join(history_line(m) for m in transcript)
                 prompt = self.state.current_user_message or ""
+                if block := prompt_block(attachments, sent_attachments(transcript), list(turn_attachments)):
+                    prompt = f"{prompt}\n\n{block}"
                 if not new_project and ws.read_optional("AGENTS.md") is None:
                     prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
                 if notes:
@@ -452,7 +462,8 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
 
 class Session:
     def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, cancel: threading.Event | None = None,
-                 questions: ReplyQuestions | None = None):
+                 questions: ReplyQuestions | None = None, attachments: AttachmentStore | None = None,
+                 turn_attachments: list[dict] | None = None):
         self.record = record  # SessionRecord: persisted messages, notes, approval
         self.id = record.id
         self.project_id = record.project_id
@@ -464,6 +475,9 @@ class Session:
         self.questions = questions if questions is not None else ReplyQuestions()  # shared with the Flow
         self.running = False  # a reply is streaming (Stop applies)
         self.draining = False  # a stopped reply's last in-flight call is still finishing
+        self.attachments = attachments  # the Session's AttachmentStore (uploads)
+        # the Attachment records of the message being answered; shared with the Flow
+        self.turn_attachments: list[dict] = turn_attachments if turn_attachments is not None else []
 
     @property
     def interrupt_id(self) -> str | None:

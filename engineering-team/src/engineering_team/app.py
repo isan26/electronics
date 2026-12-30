@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import asyncio
+import tempfile
 import queue
 import threading
 import uuid
@@ -12,10 +13,11 @@ from typing import Any
 
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+from .attachments import ATTACHMENTS, AttachmentRefused, AttachmentStore, read_limited
 from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
@@ -34,6 +36,7 @@ from .scaffold import DraftRecord, ScaffoldWorkspace
 from .workspace import ProjectWorkspace
 
 
+ATTACHMENTS_ONLY = "(The user sent Attachments without a message.)"  # the Lead's text for such a message
 DRAIN_WAIT = 120.0  # seconds a new message waits for a stopped reply's in-flight call
 
 
@@ -69,8 +72,10 @@ def _pump(stream: Any, q: queue.Queue) -> None:
 
 
 def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFactory,
-          run: _Run | None = None) -> Iterator[Any]:
+          run: _Run | None = None, attachments: list[dict] | None = None) -> Iterator[Any]:
     run = run or _Run()
+    attachments = attachments or []
+    s.turn_attachments[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
     track = AssignmentTracker(tr, stopped=s.cancel.is_set)
     yield from tr.start()
@@ -78,7 +83,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     value: Any = None
     try:
         q: queue.Queue = queue.Queue()
-        run.pump = threading.Thread(target=_pump, args=(s.flow.stream_turn(text, session_id=thread_id), q),
+        run.pump = threading.Thread(target=_pump, args=(s.flow.stream_turn(text or ATTACHMENTS_ONLY, session_id=thread_id), q),
                                     daemon=True)
         run.pump.start()
         while not s.cancel.is_set():
@@ -98,7 +103,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         if not s.interrupt_id:  # discard this reply's staging now (and again once the Flow has ended)
             ChangeSet(s.ws).clear()
         partial = tr.streamed_text.strip()
-        s.record.append("user", text)
+        s.record.append("user", text, attachments=attachments)
         s.record.append("assistant", (partial + "\n\n" if partial else "") + f"[{STOPPED_NOTE}]",
                         crew=track.saved(), stopped=True)
         yield E.CustomEvent(name="reply_stopped", value={"message": STOPPED_NOTE})
@@ -109,7 +114,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         yield from track.close("error")
         ChangeSet(s.ws).clear()
         s.record.save()
-        s.record.append("user", text)
+        s.record.append("user", text, attachments=attachments)
         yield from tr.error(f"{type(exc).__name__}: {exc}")
         return
     reply = value
@@ -120,7 +125,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     still_open, answered = close_questions(s.record.open_questions, questions, text)
     s.record.open_questions[:] = still_open
     s.record.answered_questions.extend(answered)
-    s.record.append("user", text)  # History is written without approval (and saves the record)
+    s.record.append("user", text, attachments=attachments)  # History is written without approval (and saves the record)
     s.record.append("assistant", reply, crew=track.saved(), questions=questions)
     try:
         if s.project_id is not None:
@@ -204,10 +209,12 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
         cancel, questions = threading.Event(), ReplyQuestions()
+        store, turn_attachments = AttachmentStore(ws.root / ATTACHMENTS / rec.id), []
         flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages,
                                  cad=cad, kicad=kicad, verifier=verifier, cancel=cancel, questions=questions,
-                                 open_questions=rec.open_questions)
-        return Session(rec, flow, ws, cancel, questions)
+                                 open_questions=rec.open_questions, attachments=store,
+                                 turn_attachments=turn_attachments)
+        return Session(rec, flow, ws, cancel, questions, store, turn_attachments)
 
     def _session(session_id: str) -> Session:
         """An open Session, or one restored from disk (e.g. after a restart)."""
@@ -269,9 +276,14 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
         rec = DraftRecord(uuid.uuid4().hex)
         cancel, questions = threading.Event(), ReplyQuestions()
+        # Until the Project exists, its Attachments live in a temporary area of their own (ticket 29
+        # moves them into the Project on adoption and drops them with the draft).
+        store = AttachmentStore(Path(tempfile.mkdtemp(prefix="engineering-team-attach-")))
+        turn_attachments: list[dict] = []
         flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
-                                 cancel=cancel, questions=questions, open_questions=rec.open_questions)
-        s = sessions[rec.id] = Session(rec, flow, ws, cancel, questions)
+                                 cancel=cancel, questions=questions, open_questions=rec.open_questions,
+                                 attachments=store, turn_attachments=turn_attachments)
+        s = sessions[rec.id] = Session(rec, flow, ws, cancel, questions, store, turn_attachments)
         return _view(s)
 
     def _adopt(s: Session) -> dict | None:
@@ -287,7 +299,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec.answered_questions[:] = s.record.answered_questions
         for m in s.record.messages:
             rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")),
-                       questions=m.get("questions"))
+                       questions=m.get("questions"), attachments=m.get("attachments"))
         sessions[s.id] = _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
 
@@ -334,6 +346,34 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             raise HTTPException(404, "Preview unavailable: kicad-cli could not export this file.")
         return FileResponse(svg, media_type="image/svg+xml")
 
+    @app.post("/api/sessions/{session_id}/attachments", status_code=201)
+    async def upload_attachment(session_id: str, file: UploadFile):
+        """Store one file as an Attachment of the Session and return its record. It is sent with a
+        message by id (in the run input's forwardedProps.attachments)."""
+        s = _session(session_id)
+        if not s.record.active:
+            raise HTTPException(409, "This Session is read-only: another Session is active on the Project.")
+        name = file.filename or "attachment"
+        try:
+            data = await asyncio.to_thread(read_limited, file.file, name)
+            return s.attachments.add(name, data)
+        except AttachmentRefused as exc:
+            too_big = "over 20 MB" in str(exc)
+            raise HTTPException(413 if too_big else 415, str(exc)) from None
+
+    @app.get("/api/sessions/{session_id}/attachments/{attachment_id}")
+    def read_attachment(session_id: str, attachment_id: str):
+        """An Attachment of this Session: images and PDFs inline, everything else as plain text."""
+        store = _session(session_id).attachments
+        rec = store.get(attachment_id)
+        if rec is None or not store.path(rec).is_file():
+            raise HTTPException(404, "Attachment not found")
+        media = rec["media_type"] if rec["kind"] in ("image", "pdf") else "text/plain; charset=utf-8"
+        return FileResponse(store.path(rec), media_type=media, content_disposition_type="inline",
+                            filename=rec["name"],
+                            headers={"X-Content-Type-Options": "nosniff",
+                                     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"})
+
     @app.get("/api/sessions/{session_id}/git-status")
     def session_git_status(session_id: str):
         return git_status(_session(session_id).ws.root)
@@ -358,8 +398,13 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             finally:
                 s.lock.release()
             return _sse(iter(events), request.headers.get("accept"))
-        text = next((m.content for m in reversed(run.messages) if m.role == "user"), "")
-        if not isinstance(text, str) or not text:
+        text = next((m.content for m in reversed(run.messages) if m.role == "user"), None)
+        props = run.forwarded_props if isinstance(run.forwarded_props, dict) else {}
+        try:  # the message's Attachments, by id (the content stays a plain string)
+            attachments = s.attachments.resolve(props.get("attachments"))
+        except AttachmentRefused as exc:
+            raise HTTPException(422, str(exc)) from None
+        if not isinstance(text, str) or not (text.strip() or attachments):
             raise HTTPException(422, "No user message.")
         if not s.lock.acquire(blocking=False):
             # A stopped reply may still be finishing its in-flight call: wait for it, briefly.
@@ -375,7 +420,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         def turn():
             reply = _Run()
             try:
-                yield from _turn(s, text, run.thread_id, run.run_id, llm_factory, reply)
+                yield from _turn(s, text, run.thread_id, run.run_id, llm_factory, reply, attachments)
             finally:
                 if reply.pump is not None and reply.pump.is_alive():
                     threading.Thread(target=_end_reply, args=(s, reply), daemon=True).start()

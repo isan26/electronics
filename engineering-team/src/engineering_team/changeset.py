@@ -61,7 +61,7 @@ class ChangeSet:
         target = self.ws.resolve(path)
         rel = target.relative_to(self.ws.root).as_posix() if target != self.ws.root else "."
         if rel == "." or any(rel == d or rel.startswith(d + "/")
-                             for d in (".crew/staging", ".crew/sessions", ".crew/history")):
+                             for d in (".crew/staging", ".crew/sessions", ".crew/history", ".crew/attachments")):
             raise PathRefused(f"{path!r} cannot be changed")
         if target.is_dir():
             raise PathRefused(f"{path!r} is a folder")

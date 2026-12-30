@@ -131,11 +131,13 @@ class DraftRecord:
         self.title: str | None = None
 
     def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False,
-               questions: list[dict] | None = None) -> None:
-        if self.title is None and content.strip():
-            self.title = content.strip().splitlines()[0][:80]
+               questions: list[dict] | None = None, attachments: list[dict] | None = None) -> None:
+        label = content.strip() or ", ".join(a["name"] for a in attachments or [])
+        if self.title is None and label:
+            self.title = label.splitlines()[0][:80]
         self.messages.append({"role": role, "content": content} | ({"crew": crew} if crew is not None else {})
-                             | ({"stopped": True} if stopped else {}) | ({"questions": questions} if questions else {}))
+                             | ({"stopped": True} if stopped else {}) | ({"questions": questions} if questions else {})
+                             | ({"attachments": attachments} if attachments else {}))
 
     def save(self) -> None:
         pass

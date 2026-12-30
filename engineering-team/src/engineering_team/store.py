@@ -95,19 +95,22 @@ class SessionRecord:
 
     # history
     def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False,
-               questions: list[dict] | None = None) -> None:
+               questions: list[dict] | None = None, attachments: list[dict] | None = None) -> None:
         """Record one message in the Session state and its History file.
 
         A Lead reply may carry ``crew``: its Assignments ({lead_calls, assignments}) for the
         Crew panel. Messages saved before Assignments were kept simply have no ``crew``.
         A reply the user stopped is saved with ``stopped: True``. A reply that raised Questions
         carries ``questions``: [{number, text, asked_by, default}] (default may be None).
+        A user message may carry ``attachments``: its Attachment records (see attachments.py);
+        History notes their names. A message of Attachments only is titled by their names.
         """
         if self.data["history_file"] is None:
             day = dt.date.today().isoformat()
-            name = f"{day}-{_slug(content)}-{self.id[:6]}.md"
+            label = content.strip() or ", ".join(a["name"] for a in attachments or [])
+            name = f"{day}-{_slug(label)}-{self.id[:6]}.md"
             self.data["history_file"] = name
-            self.data["title"] = content.strip().splitlines()[0][:80] if content.strip() else "Session"
+            self.data["title"] = label.splitlines()[0][:80] if label else "Session"
             hist = self.project_root / HISTORY / name
             hist.parent.mkdir(parents=True, exist_ok=True)
             hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
@@ -118,11 +121,15 @@ class SessionRecord:
             msg["stopped"] = True
         if questions:
             msg["questions"] = questions
+        if attachments:
+            msg["attachments"] = attachments
         self.messages.append(msg)
         self.save()
         label = "User" if role == "user" else "Crew"
         with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:
-            f.write(f"## {label}\n\n{content.strip()}\n\n")
+            f.write(f"## {label}\n\n" + (f"{content.strip()}\n\n" if content.strip() else ""))
+            if attachments:
+                f.write("Attachments: " + ", ".join(a["name"] for a in attachments) + "\n\n")
             if questions:
                 f.write("Questions:\n\n" + "".join(
                     f"{q['number']}. {q['text']} (asked by {q['asked_by']}"
