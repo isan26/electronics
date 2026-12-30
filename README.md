@@ -93,6 +93,7 @@ verification gate, see [engineering-team/README.md](engineering-team/README.md).
 | [ATtiny85 USB ISP Programmer](#attiny85-usb-isp-programmer) | ESP32-C3-based programmer for ATtiny85 DIP-8 chips |
 | [Fume Extractor (Drift X)](#fume-extractor-drift-x) | 3D-printed, tilting bench fan for moving soldering fumes |
 | [Domino Stand](#domino-stand) | 3D-printable stand that holds up to 10 domino tiles (25 x 50 x 10 mm each) |
+| [Toy Synth](#toy-synth) | USB-powered toy synthesizer for a kid, with knobs, buttons, LEDs and a multicolor 3D-printed case, based on an ESP32-C3 Super Mini. |
 
 ## [ATtiny85 USB ISP Programmer](attiny-esp32-programmer/)
 
@@ -114,3 +115,7 @@ for print settings, assembly, and safety notes.
 ## [Domino Stand](domino-stand/)
 
 3D-printable stand that holds up to 10 domino tiles (25 x 50 x 10 mm each)
+
+## [Toy Synth](toy-synth/)
+
+USB-powered toy synthesizer for a kid, with knobs, buttons, LEDs and a multicolor 3D-printed case, based on an ESP32-C3 Super Mini.

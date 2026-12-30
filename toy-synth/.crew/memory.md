@@ -1,0 +1,18 @@
+# Memory
+
+- Project: electronic musical toy for the user's kid (age 5), based on an ESP32-C3 with one speaker.
+- Controls: large captive knobs, 8 big note buttons (momentary, C major scale C5 to C6), 8 plain LEDs, no encoder, no detachable small parts (Crew's working assumption).
+- Knobs: four, for volume (silent to firmware limit), waveform (sine, triangle, square, sawtooth), filter (soft to bright), and vibrato/echo on one knob (vibrato left, off in center, echo right), as implemented in the firmware awaiting approval.
+- Knob pots: 5k, 20k, 50k and 100k, read as voltages from 3.3 V, each with 100 nF from the middle pin to ground; 1k and 2k are spares, avoid 500k and 1M (planned). Assumed linear until calibrated.
+- Pin map (proposed, untested): GPIO 0, 1, 3, 4 knobs; 2 sound output; 5, 6, 7, 10 shared by note buttons and LEDs; 8 selects LED group; 9 left free for BOOT; 20, 21 read note buttons. 12 pins, no expander chip.
+- Note diodes: Crew now recommends fitting eight 1N4148 (user's decision pending; assumed not fitted). Without them, any two notes and chords like C-E-G work, but C+D+E pressed together is silent and some releases may not register with C, D, E and F held. If fitted, set `HAS_NOTE_DIODES` to 1 in `firmware/include/config.h`.
+- LED colors: D, F, A and high C must be blue or white, or the buttons may misread; C, E, G and B can be any color.
+- Amplifier: LM386M bare chip, with TDA2822 as backup; TDA2030A ruled out because it needs about 12 V or more. Buying a MAX98357A module remains an option if the user prefers it (Crew's working assumption). User still to check that the marking says LM386M-1 and whether it is surface-mount (needs an SO-8 to DIP adapter).
+- Amplifier supply resistor: 10 ohm, 0.25 W, fusible or flameproof (planned; user may need to buy it).
+- Audio signal: fast pulse output on GPIO 2, through an RC filter into the amplifier; 220 µF, rated 10 V or more, in series with the speaker (planned; user still to confirm they have this capacitor).
+- Power: USB 5 V only, up to 500 mA total (Crew's working assumption); estimated worst case 116 mA with Wi-Fi off.
+- Loudness: limited in both hardware (fixed resistor the volume knob can't bypass) and firmware (60% of full scale, a starting value, not a proven safe level); must be measured at the kid's listening distance (assumed about 30 cm) before use.
+- Firmware: first complete version in `firmware/`, awaiting the user's approval; not compiled or run on a board, sound output code (`pwm_out`) is the likeliest to need fixes. PlatformIO with Arduino framework, `espressif32@6.10.0` (Crew's working assumption). Two builds: `bringup` (USB test commands, for the breadboard test) and `toy` (no test commands, for the kid's use). Held notes fade out after 30 seconds.
+- Status: full circuit proposed in `hardware/circuit.md`, untested, and pinout and part limits not checked against datasheets. Next steps: compile both firmware builds, flash `bringup` for the breadboard test, calibrate the knobs, listen for a buzz from knob reading, then flash `toy`. All checks in section 9 of `hardware/circuit.md` must be done before the kid plays with it.
+- Case concept: drawing in `docs/enclosure-concept.svg`, awaiting the user's approval of look, colors and layout; not a printable model. About 200 x 140 x 45 mm (provisional), teal top, dark base screwed from below; eight 19 x 40 mm captive note caps along the front, an LED behind a fixed window above each, four 25 mm orange knobs, speaker grille back left, USB cable clamped inside and leaving from the back.
+- Case 3D model: waiting for the user to pick 8 matching buttons and send their body size and total height, the shaft diameter and shape of the four pots, and the speaker depth.

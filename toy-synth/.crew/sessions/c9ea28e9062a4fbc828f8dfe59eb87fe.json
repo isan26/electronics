@@ -1,0 +1,934 @@
+{
+ "id": "c9ea28e9062a4fbc828f8dfe59eb87fe",
+ "project_id": "toy-synth",
+ "created": "2026-12-29T19:36:58.811786",
+ "history_file": "2026-12-29-i-want-to-create-a-toy-synthesizer-for-m-c9ea28.md",
+ "title": "I want to create a toy synthesizer for my kid, using rotary encoders and or pote",
+ "messages": [
+  {
+   "role": "user",
+   "content": "I want to create a toy synthesizer for my kid, using rotary encoders and or potentiometers but the potentiometers that I have are of different values all.\nI also have push buttons and ESP 32 c3 super mini that I can use, the whole thing can work with 5 volts from a usb port. I also have LEDs and 8 ohms speakers of 50mm diameter. We can print different parts in different colors if needed.",
+   "at": "2026-12-29T19:36:58"
+  },
+  {
+   "role": "assistant",
+   "content": "I've proposed a new Project, `toy-synth`, with a README, Project Instructions and a glossary. It's waiting for your approval in the Change Set, and nothing has been designed or tested yet.\n\n**Your mixed potentiometers should be fine.** Each one is wired as a voltage divider from 3.3 V, so the ESP32 reads the knob's position rather than its resistance. Anything from about 1k to 100k should work. Linear and logarithmic types feel different when turned, but firmware can correct for that.\n\n**Two things shape the design:**\n- **Sound:** the ESP32-C3 can't drive an 8 ohm speaker directly, so you need a small amplifier module.\n- **Pins:** the Super Mini has few of them. Buttons, LEDs, knobs and audio probably won't all fit directly, so we may need an I/O expander chip or a button matrix.\n\n**Starting concept:**\n- 8 note buttons playing one major scale, each with its own LED\n- Up to 4 knobs: volume, waveform, filter, and vibrato or echo\n- An optional encoder to choose the instrument or scale\n- One 50 mm speaker in a screwed-shut, multicolor printed case\n\n**Assumptions:**\n- It runs only from USB, with no battery, and draws no more than 500 mA.\n- It uses one speaker, even if you have several.\n- Volume is limited in both hardware and firmware to protect your kid's hearing.\n\nI'm waiting for your answers on your kid's age, the amplifier and your parts before starting the circuit, firmware and case.\n\nQA: pass (full report under QA in the Crew panel)",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-f117ff0b",
+      "name": "raise_question",
+      "args": {
+       "question": "How old is your kid? This decides the small-parts safety rules, the size of the knobs and buttons, and how complex the controls should be.",
+       "default": "3 to 5 years: large captive knobs, 8 big note buttons, no detachable small parts"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-d6caadde",
+      "name": "propose_new_project",
+      "args": {
+       "folder": "toy-synth",
+       "title": "Toy Synth",
+       "description": "USB-powered toy synthesizer for a kid, with knobs, buttons, LEDs and a multicolor 3D-printed case, based on an ESP32-C3 Super Mini.",
+       "readme": "# Toy Synth\n\nA small, sturdy synthesizer for a kid: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n\nStatus: concept. Nothing here has been built or tested yet.\n\n## Known requirements\n\n- Controller: ESP32-C3 Super Mini\n- Power: 5 V from a USB port, no battery\n-\u2026",
+       "agents_md": "# Project Instructions: Toy Synth\n\n## Goal\n\nA safe, sturdy and fun synthesizer for a child. Prefer simple and robust over feature-rich.\n\n## Fixed constraints\n\n- Controller: ESP32-C3 Super Mini.\n- Power: 5 V from USB. No battery unless the user asks for one.\n- Speaker: 8 ohm, 50 mm diameter.\n- Use th\u2026",
+       "glossary": "# Glossary\n\n- **Note button**: a push button that plays one note.\n- **Knob**: the printed part the child turns, fitted on a potentiometer or encoder.\n- **Potentiometer (pot)**: a variable resistor with end stops, read as an analog voltage.\n- **Encoder**: a rotary control that reports steps and direc\u2026"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-27b2c100",
+      "name": "raise_question",
+      "args": {
+       "question": "Do you have an audio amplifier module (e.g. MAX98357A or PAM8403), or can you buy one? The ESP32-C3 cannot drive the speaker directly.",
+       "default": "Buy one MAX98357A I2S amplifier module"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-fd8fdbee",
+      "name": "raise_question",
+      "args": {
+       "question": "Roughly how many push buttons, LEDs (plain or addressable), encoders and potentiometers do you have, and what values are printed on the potentiometers (e.g. B10K, A100K)?",
+       "default": "Design for 8 buttons, 8 plain LEDs, 4 potentiometers between 1k and 100k, and 1 encoder"
+      },
+      "done": true
+     }
+    ],
+    "assignments": [
+     {
+      "id": "as-a0fb8b8fcf",
+      "role": "QA",
+      "task": "Review the Change Set the Crew has just proposed. Staged files: [{\"path\": \"README.md\", \"action\": \"change\"}, {\"path\": \"toy-synth/.gitignore\", \"action\": \"add\"}, {\"path\": \"toy-synth/AGENTS.md\", \"action\": \"add\"}, {\"path\": \"toy-synth/GLOSSARY.md\", \"action\": \"add\"}, {\"path\": \"toy-synth/README.md\", \"action\": \"add\"}, {\"path\": \"toy-synth/docs/.gitkeep\", \"action\": \"add\"}, {\"path\": \"toy-synth/firmware/.gitkeep\", \"action\": \"add\"}, {\"path\": \"toy-synth/hardware/.gitkeep\", \"action\": \"add\"}]. Read the current Project files as needed; the proposed diffs are:\n\nREADME.md (change):\n--- a/README.md\n+++ b/README.md\n@@ -93,6 +93,7 @@\n | [ATtiny85 USB ISP Programmer](#attiny85-usb-isp-programmer) | ESP32-C3-based programmer for ATtiny85 DIP-8 chips |\n | [Fume Extractor (Drift X)](#fume-extractor-drift-x) | 3D-printed, tilting bench fan for moving soldering fumes |\n | [Domino Stand](#domino-stand) | 3D-printable stand that holds up to 10 domino tiles (25 x 50 x 10 mm each) |\n+| [Toy Synth](#toy-synth) | USB-powered toy synthesizer for a kid, with knobs, buttons, LEDs and a multicolor 3D-printed case, based on an ESP32-C3 Super Mini. |\n \n ## [ATtiny85 USB ISP Programmer](attiny-esp32-programmer/)\n \n@@ -114,3 +115,7 @@\n ## [Domino Stand](domino-stand/)\n \n 3D-printable stand that holds up to 10 domino tiles (25 x 50 x 10 mm each)\n+\n+## [Toy Synth](toy-synth/)\n+\n+USB-powered toy synthesizer for a kid, with knobs, buttons, LEDs and a multicolor 3D-printed case, based on an ESP32-C3 Super Mini.\n\n\ntoy-synth/.gitignore (add):\n--- /dev/null\n+++ b/toy-synth/.gitignore\n@@ -0,0 +1,2 @@\n+# Engineering Team staging area (temporary)\n+.crew/staging/\n\n\ntoy-synth/AGENTS.md (add):\n--- /dev/null\n+++ b/toy-synth/AGENTS.md\n@@ -0,0 +1,42 @@\n+# Project Instructions: Toy Synth\n+\n+## Goal\n+\n+A safe, sturdy and fun synthesizer for a child. Prefer simple and robust over feature-rich.\n+\n+## Fixed constraints\n+\n+- Controller: ESP32-C3 Super Mini.\n+- Power: 5 V from USB. No battery unless the user asks for one.\n+- Speaker: 8 ohm, 50 mm diameter.\n+- Use the user's existing push buttons, LEDs, potentiometers and encoders where practical.\n+- Printers: see the Workshop Profile.\n+\n+## Electronics\n+\n+- ESP32-C3 GPIOs are 3.3 V only. Never apply 5 V to a pin.\n+- Wire potentiometers as voltage dividers from 3.3 V. Their values differ, so do not rely on a specific resistance.\n+- Use ADC1 pins (GPIO0 to GPIO4) for analog inputs. Avoid ADC2 (GPIO5).\n+- Treat GPIO2, GPIO8 and GPIO9 as strapping pins: check their boot state before using them.\n+- Drive the speaker through an amplifier, never from a GPIO.\n+- Keep the total current within 500 mA unless a stronger supply is agreed.\n+- Keep the pin map in one document under `hardware/` and keep firmware consistent with it.\n+\n+## Firmware\n+\n+- Sound must start promptly when a button is pressed, without clicks or dropouts.\n+- Smooth potentiometer readings and support per-knob calibration and taper correction.\n+- Limit maximum volume in firmware, and start at a low level.\n+\n+## Child safety\n+\n+- No small detachable parts. Knobs and button caps must be captive or firmly retained.\n+- Close the case with screws. No accessible electronics, sharp edges or pinch points.\n+- Provide strain relief for the USB cable.\n+- Limit loudness in hardware as well as firmware, and check it at the child's listening distance.\n+\n+## Documentation\n+\n+- Use metric units.\n+- Mark untested designs as untested, and record assumptions.\n+- Use the terms in `GLOSSARY.md`.\n\n\ntoy-synth/GLOSSARY.md (add):\n--- /dev/null\n+++ b/toy-synth/GLOSSARY.md\n@@ -0,0 +1,10 @@\n+# Glossary\n+\n+- **Note button**: a push button that plays one note.\n+- **Knob**: the printed part the child turns, fitted on a potentiometer or encoder.\n+- **Potentiometer (pot)**: a variable resistor with end stops, read as an analog voltage.\n+- **Encoder**: a rotary control that reports steps and direction and turns endlessly.\n+- **Taper**: how a pot's resistance changes with rotation, linear or logarithmic.\n+- **I2S**: the digital audio connection between the ESP32-C3 and the amplifier.\n+- **Amplifier**: the module that turns I2S audio into power for the speaker.\n+- **I/O expander**: a chip that adds input and output pins over I2C.\n\n\ntoy-synth/README.md (add):\n--- /dev/null\n+++ b/toy-synth/README.md\n@@ -0,0 +1,59 @@\n+# Toy Synth\n+\n+A small, sturdy synthesizer for a kid: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n+\n+Status: concept. Nothing here has been built or tested yet.\n+\n+## Known requirements\n+\n+- Controller: ESP32-C3 Super Mini\n+- Power: 5 V from a USB port, no battery\n+- Controls: push buttons, plus potentiometers and/or rotary encoders\n+- Sound: 8 ohm, 50 mm speaker\n+- Lights: LEDs\n+- Case: 3D printed, with parts in different colors if useful\n+\n+## Proposed starting concept\n+\n+These are proposals, to be confirmed during design.\n+\n+| Function | Proposal |\n+| --- | --- |\n+| Notes | 8 push buttons, one major scale |\n+| Knobs | Up to 4 potentiometers: volume, waveform, filter, vibrato or echo |\n+| Encoder | Optional: choose instrument or scale |\n+| Audio | I2S amplifier module (e.g. MAX98357A) driving one speaker |\n+| Lights | One LED per note button |\n+\n+## Design notes\n+\n+### Mixed potentiometer values are fine\n+\n+Wire each potentiometer as a voltage divider: outer pins to 3.3 V and GND, wiper to an ADC pin. The reading then depends on the knob position, not on the total resistance.\n+\n+- About 1k to 100k is usable. Around 10k is ideal.\n+- Add about 100 nF from wiper to GND, especially for high values.\n+- Never feed a potentiometer from 5 V: the ESP32-C3 pins are 3.3 V only.\n+- Linear (often marked B) and logarithmic (often marked A) types feel different. Firmware can correct this per knob.\n+\n+### An amplifier is required\n+\n+A GPIO pin cannot drive an 8 ohm speaker, and the ESP32-C3 has no built-in DAC. An I2S amplifier module solves both.\n+\n+### Pins are limited\n+\n+The Super Mini exposes few GPIOs, and some are strapping pins (GPIO2, GPIO8, GPIO9). Buttons, LEDs, knobs and audio will probably not all fit directly. Options are an I2C I/O expander such as the MCP23017, a button matrix, or addressable LEDs.\n+\n+## Open points\n+\n+- Age of the child\n+- Amplifier module availability\n+- Quantity and type of buttons, LEDs, encoders and potentiometers\n+- Pin map and power budget\n+- Case size and layout\n+\n+## Folders\n+\n+- `hardware/`: circuit, wiring and mechanical parts\n+- `firmware/`: ESP32-C3 code\n+- `docs/`: notes and datasheets\n\n\ntoy-synth/docs/.gitkeep (add):\n(binary)\n\ntoy-synth/firmware/.gitkeep (add):\n(binary)\n\ntoy-synth/hardware/.gitkeep (add):\n(binary)",
+      "attachments": [],
+      "status": "done",
+      "answer": "QA: pass\n\nI found nothing that blocks approval. The README index entry and section match the existing format, and the links match the new folder. The ESP32-C3 pin facts (ADC1/ADC2, strapping pins, 3.3 V limit, no DAC) are consistent with what I know of the chip; I didn't check them against a datasheet. I couldn't see your original request, so I haven't checked the listed requirements against it.\n\nMinor points, none needing a change before approval:\n\n1. **Speaker power rating:** it isn't recorded. A MAX98357A on 5 V can deliver more than 1 W into 8 ohm, so add the rating to \"Open points\" and check it before choosing the gain.\n2. **GPIO2:** it is both an ADC1 pin and a strapping pin. A potentiometer there could affect booting depending on the knob position. With four potentiometers, GPIO0, 1, 3 and 4 are the safer choice.\n3. **\"Knob\" wording:** `GLOSSARY.md` defines it as the printed part, but the \"Knobs\" row in the `toy-synth/README.md` table lists potentiometers and their functions.\n4. **Multicolor:** the root `README.md` says the case is multicolor, while the Project README says \"different colors if useful\".",
+      "calls": [
+       {
+        "id": "tc-ded33858",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-a470f66a",
+        "name": "read_file",
+        "args": {
+         "path": "README.md"
+        },
+        "done": true
+       }
+      ]
+     }
+    ]
+   },
+   "questions": [
+    {
+     "number": 1,
+     "text": "How old is your kid? This decides the small-parts safety rules, the size of the knobs and buttons, and how complex the controls should be.",
+     "asked_by": "Lead",
+     "default": "3 to 5 years: large captive knobs, 8 big note buttons, no detachable small parts"
+    },
+    {
+     "number": 2,
+     "text": "Do you have an audio amplifier module (e.g. MAX98357A or PAM8403), or can you buy one? The ESP32-C3 cannot drive the speaker directly.",
+     "asked_by": "Lead",
+     "default": "Buy one MAX98357A I2S amplifier module"
+    },
+    {
+     "number": 3,
+     "text": "Roughly how many push buttons, LEDs (plain or addressable), encoders and potentiometers do you have, and what values are printed on the potentiometers (e.g. B10K, A100K)?",
+     "asked_by": "Lead",
+     "default": "Design for 8 buttons, 8 plain LEDs, 4 potentiometers between 1k and 100k, and 1 encoder"
+    }
+   ],
+   "at": "2026-12-29T19:36:58"
+  },
+  {
+   "role": "user",
+   "content": "My kid is 5 years old. I have a TDA2030A audio amp. Also LM 386M and TDA2822",
+   "at": "2026-12-29T19:40:48"
+  },
+  {
+   "role": "user",
+   "content": "the amplifiers are chips,",
+   "at": "2026-12-29T21:10:22"
+  },
+  {
+   "role": "assistant",
+   "content": "Thanks, bare chips are workable. Your **LM386M is the one I'd use**, so you don't have to buy an amplifier module.\n\n| Chip | Works from 5 V USB? | Verdict |\n| --- | --- | --- |\n| **LM386M** | Yes, most versions run from 4 V | **Best fit.** Simple circuit with few parts, and roughly 0.2 W into 8 ohms, which should be enough for a toy and helps limit loudness. |\n| **TDA2822** | Yes | Good backup. It's a stereo chip, so half would go unused with one speaker. |\n| **TDA2030A** | No, it needs about 12 V or more | Not suitable. |\n\n**What changes with a bare chip**\n- **Sound signal:** the ESP32-C3 has no analog audio output, and these chips don't accept I2S. The firmware would create the sound as a fast pulse signal on one pin, and a small resistor-capacitor filter would smooth it before the amplifier.\n- **Pins:** this needs one pin instead of the three for I2S, which leaves more for buttons and knobs.\n- **Extra parts:** you'll need a few resistors and capacitors, including one of about 220-470 \u00b5F in series with the speaker.\n- **Soldering:** the \"M\" usually means a small surface-mount chip, so you may need an SO-8 to DIP adapter board. If yours has long legs, it fits a breadboard directly.\n\n**The trade-off** is a little more hiss and more soldering than with a MAX98357A module. If you'd prefer cleaner sound and simpler wiring, buying that module is still a good option.\n\n**Assumptions**\n- Your kid is 5, so I'm planning large captive knobs, 8 big note buttons and no detachable small parts.\n- We use the LM386M with one speaker, unless you tell me you'd rather buy the module.\n- Power is USB only, up to 500 mA in total.\n- Loudness is limited in both hardware and firmware, and must be measured at your kid's listening distance before use.\n\nI haven't designed or changed anything yet. I'm waiting for your parts count before starting the pin map and circuit, and a rough count is fine.",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-eb5c1390",
+      "name": "raise_question",
+      "args": {
+       "question": "Roughly how many push buttons, LEDs (plain or addressable), encoders and potentiometers do you have, and what values are printed on the potentiometers (e.g. B10K, A100K)?",
+       "default": "Design for 8 buttons, 8 plain LEDs, 4 potentiometers between 1k and 100k, and 1 encoder"
+      },
+      "done": true
+     }
+    ],
+    "assignments": []
+   },
+   "questions": [
+    {
+     "number": 1,
+     "text": "Roughly how many push buttons, LEDs (plain or addressable), encoders and potentiometers do you have, and what values are printed on the potentiometers (e.g. B10K, A100K)?",
+     "asked_by": "Lead",
+     "default": "Design for 8 buttons, 8 plain LEDs, 4 potentiometers between 1k and 100k, and 1 encoder"
+    }
+   ],
+   "at": "2026-12-29T21:10:22"
+  },
+  {
+   "role": "user",
+   "content": "I have basic resistors, capacitors electrolitic and ceramic. I pot values of 1k, 50k,20k, 500k,100k, 1m, 2k, 5k. I also have transistors specially the 2n2222 and a few mosfets",
+   "at": "2026-12-29T21:13:40"
+  },
+  {
+   "role": "assistant",
+   "content": "Your parts cover most of the circuit, and you have enough usable pots for all four knobs. Each pot's position sets a voltage, so the different values don't matter much.\n\n| Pots | Use |\n| --- | --- |\n| **5k, 20k, 50k, 100k** | **Best choice for the four knobs**, each with a 100 nF ceramic capacitor from the middle pin to ground |\n| **1k, 2k** | Good spares; they draw only about 3.3 mA and 1.7 mA from 3.3 V |\n| **500k, 1M** | Best avoided, as readings are more likely to be noisy or inaccurate |\n\nIf a pot has a letter by its value, **B usually means linear and A logarithmic**. Either works, and firmware can correct the feel.\n\n**Your other parts**\n- **Resistors and capacitors:** these can make the audio filter, the supply smoothing and a fixed volume limit your kid can't turn up. Please check that you have a 220-470 \u00b5F electrolytic rated 10 V or more for the speaker.\n- **2N2222:** useful for switching LEDs if they need more current than a pin should supply. They shouldn't replace the LM386M as the speaker amplifier.\n- **MOSFETs:** probably not needed. Many don't switch fully on from 3.3 V, so I'd need the part numbers before using one.\n\n**Assumptions**\n- The four knobs are volume, waveform, filter, and vibrato or echo.\n- The LM386M drives one speaker, with USB power only and up to 500 mA in total.\n- You have at least one working pot of each value listed.\n\nI've proposed adding these parts to your Workshop Profile, which is waiting for your approval in the Change Set. The circuit itself hasn't been designed yet. I'm waiting for your button, LED and encoder counts before starting the pin map, and rough numbers are fine.\n\nQA: pass (full report under QA in the Crew panel)",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-02e92690",
+      "name": "propose_change",
+      "args": {
+       "path": "@engineering-team/workshop.md",
+       "content": "# Workshop Profile\n\nFacts about my workshop that hold across every Project. The Crew reads this in every Session.\nCopied to `workshop.md` (git-ignored) on first start; edit that file, not this template.\n\n## Printers\n\n- Bambu Lab P1S\n- Ender 3 V3 SE\n\n## Tools\n\n- (e.g. soldering iron, multimeter/oscil\u2026",
+       "delete": false
+      },
+      "done": true
+     },
+     {
+      "id": "tc-dca7de9f",
+      "name": "raise_question",
+      "args": {
+       "question": "Roughly how many push buttons, LEDs and rotary encoders do you have, and are the LEDs plain (2 legs) or addressable (e.g. WS2812)? This decides the pin map, because the Super Mini has few pins.",
+       "default": "Design for 8 push buttons, 8 plain LEDs and 1 encoder"
+      },
+      "done": true
+     }
+    ],
+    "assignments": [
+     {
+      "id": "as-077e71e40b",
+      "role": "QA",
+      "task": "Review the Change Set the Crew has just proposed. Staged files: [{\"path\": \"@engineering-team/workshop.md\", \"action\": \"change\"}]. Read the current Project files as needed; the proposed diffs are:\n\n@engineering-team/workshop.md (change):\n--- a/@engineering-team/workshop.md\n+++ b/@engineering-team/workshop.md\n@@ -16,11 +16,16 @@\n \n ### Boards\n \n-- (e.g. ESP32-S3 DevKitC, Arduino Nano)\n+- ESP32-C3 Super Mini\n \n ### Parts\n \n - Audio amplifier bare chips (not modules): LM386M, TDA2822, TDA2030A\n+- Speakers: 8 ohm, 50 mm diameter\n+- Potentiometers: 1k, 2k, 5k, 20k, 50k, 100k, 500k, 1M (quantities and tapers not stated)\n+- Push buttons, LEDs (quantities and types not stated)\n+- Basic resistors, electrolytic capacitors and ceramic capacitors (values not stated)\n+- Transistors: 2N2222, a few MOSFETs (types not stated)\n \n ## Filament\n \n\n\nDeterministic checks (kicad-cli ERC/DRC, firmware compile):\nVerification: no KiCad or firmware files changed; nothing to check.",
+      "attachments": [],
+      "status": "done",
+      "answer": "QA: pass\n\nI found no blocking errors in the change to `@engineering-team/workshop.md`, and I made no changes of my own.\n\n**Checked**\n- The ESP32-C3 Super Mini and the 8 ohm, 50 mm speaker match `AGENTS.md`.\n- The amplifier chips line is unchanged and agrees with the Crew memory.\n- Unknown quantities, types and values are mostly marked \"not stated\" rather than guessed.\n- The edit only touches the Boards and Parts sections.\n\n**Limit of this review**\n- I didn't have the user's message listing the parts. I couldn't confirm that the stock entries, pot values or transistors match what they said. Please check that the list is what you actually have, including the board and speaker, since a project requirement alone doesn't show they're in stock.\n\n**Notes, not blocking**\n- **Encoders:** none are listed, although `AGENTS.md` mentions the user's existing encoders. If you have some, add them. If you have none, the README's optional encoder needs buying or dropping.\n- **500k and 1M pots:** these are above the README's \"about 1k to 100k is usable\". Prefer the lower values for the Knobs, or test the high ones for noisy readings.\n- **Speaker:** its quantity and power rating aren't recorded. The power rating will matter for the hardware loudness limit.",
+      "calls": [
+       {
+        "id": "tc-43afe475",
+        "name": "read_file",
+        "args": {
+         "path": "@engineering-team/workshop.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-f24dea8a",
+        "name": "search_files",
+        "args": {
+         "query": "2N2222",
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-c93e58b0",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       }
+      ]
+     }
+    ]
+   },
+   "questions": [
+    {
+     "number": 1,
+     "text": "Roughly how many push buttons, LEDs and rotary encoders do you have, and are the LEDs plain (2 legs) or addressable (e.g. WS2812)? This decides the pin map, because the Super Mini has few pins.",
+     "asked_by": "Lead",
+     "default": "Design for 8 push buttons, 8 plain LEDs and 1 encoder"
+    }
+   ],
+   "at": "2026-12-29T21:13:40"
+  },
+  {
+   "role": "user",
+   "content": "I have a box of push buttons of different sizes, that's not a problem. For LEDs I also have a lot of them in red, green, yellow, blue and white, 5 mm and 3mm. I don't have a WS2812",
+   "at": "2026-12-29T21:25:47"
+  },
+  {
+   "role": "assistant",
+   "content": "Plain LEDs and a box of buttons are enough, so the first circuit is now on paper. Everything fits on the Super Mini using 12 pins, with no expander chip. It's **untested**, and the pinout and part limits haven't been checked against datasheets, so check them against your board and parts before soldering.\n\n| GPIO | Use |\n| --- | --- |\n| 0, 1, 3, 4 | Four knobs: volume, waveform, filter, vibrato or echo |\n| 2 | Sound output to the LM386M |\n| 5, 6, 7, 10 | Shared by the note buttons and LEDs |\n| 8 | Selects which group of LEDs is lit |\n| 9 | Left free for the BOOT button |\n| 20, 21 | Read the note buttons |\n\n**How it will behave**\n- **Chords:** any two notes work together, and so do chords like C-E-G. Some combinations of three or more notes will drop a note. Eight 1N4148 diodes would fix that.\n- **LED colors:** D, F, A and high C must be **blue or white**, or the buttons may misread. C, E, G and B can be any color.\n- **Loudness:** a fixed resistor limits the speaker, and the volume knob can't bypass it. Measure the loudness before your kid uses it.\n- **Power:** the estimated worst case is 116 mA with Wi-Fi off, well under the 500 mA limit.\n\n**Please check**\n1. **LM386M marking:** it should say **LM386M-1**. If it's surface-mount, you'll need an SO-8 to DIP adapter.\n2. **Speaker capacitor:** 220 \u00b5F, rated 10 V or more.\n3. **Amplifier supply resistor:** 10 ohm, 0.25 W, fusible or flameproof. You may need to buy this one.\n\n**Assumptions**\n- There's no encoder, since you didn't mention having any.\n- The buttons are the momentary type that connect only while pressed.\n- The scale is C major, and your kid listens from about 30 cm away.\n\nThe Change Set has the full circuit in `hardware/circuit.md`, matching README and glossary updates, and your buttons and LEDs added to the Workshop Profile.\n\nIf you approve it, the next step is a breadboard test with one button, one LED and the speaker, before the full firmware and case. For the case, please pick 8 matching buttons and send me their body size and height.\n\nQA: pass (full report under QA in the Crew panel)",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-ee813fb1",
+      "name": "list_files",
+      "args": {
+       "path": "."
+      },
+      "done": true
+     },
+     {
+      "id": "tc-ca2bf617",
+      "name": "propose_change",
+      "args": {
+       "path": "@engineering-team/workshop.md",
+       "content": "# Workshop Profile\n\nFacts about my workshop that hold across every Project. The Crew reads this in every Session.\nCopied to `workshop.md` (git-ignored) on first start; edit that file, not this template.\n\n## Printers\n\n- Bambu Lab P1S\n- Ender 3 V3 SE\n\n## Tools\n\n- (e.g. soldering iron, multimeter/oscil\u2026",
+       "delete": false
+      },
+      "done": true
+     },
+     {
+      "id": "tc-570192dd",
+      "name": "read_file",
+      "args": {
+       "path": "README.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-b6cb84a7",
+      "name": "read_file",
+      "args": {
+       "path": "hardware/circuit.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-50be2c15",
+      "name": "read_file",
+      "args": {
+       "path": "GLOSSARY.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-d8c1d20a",
+      "name": "read_file",
+      "args": {
+       "path": ".crew/memory.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-a2036aa6",
+      "name": "propose_change",
+      "args": {
+       "path": "README.md",
+       "content": "# Toy Synth\n\nA small, sturdy synthesizer for a 5-year-old: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n\nStatus: first circuit design on paper. Nothing here has been built or tested yet.\n\n## Known requirements\n\n- Controller: ESP32-C3 Super Mini\n- Power: 5 V \u2026",
+       "delete": false
+      },
+      "done": true
+     },
+     {
+      "id": "tc-b72dcdef",
+      "name": "propose_change",
+      "args": {
+       "path": "GLOSSARY.md",
+       "content": "# Glossary\n\n- **Note button**: a push button that plays one note.\n- **Knob**: the printed part the child turns, fitted on a potentiometer or encoder.\n- **Potentiometer (pot)**: a variable resistor with end stops, read as an analog voltage.\n- **Encoder**: a rotary control that reports steps and direc\u2026",
+       "delete": false
+      },
+      "done": true
+     }
+    ],
+    "assignments": [
+     {
+      "id": "as-ee63eda524",
+      "role": "Electronics",
+      "task": "Design the first-version circuit and pin map for the Toy Synth (toy for a 5-year-old; ESP32-C3 Super Mini; USB 5 V only, 500 mA total maximum). Nothing is designed yet. Check the Project files first, then stage ONE document, `hardware/circuit.md`, holding the pin map, wiring by block (text/tables a hobbyist can solder from), component values, power budget, assumptions and bring-up checks. Mark it UNTESTED. Use GLOSSARY.md terms and metric units.\n\nUser's stock: LM386M bare chip (possibly SO-8, may need an adapter), TDA2822 backup, one 8 ohm 50 mm speaker, a box of push buttons of different sizes, plenty of plain 5 mm and 3 mm LEDs (red, green, yellow, blue, white), NO WS2812, pots 5k/20k/50k/100k to be used for the four Knobs (1k, 2k spare), basic resistors, electrolytic and ceramic capacitors (values not stated), 2N2222, a few unknown MOSFETs. No I/O expander, shift register or signal diodes were mentioned: prefer a design using only stock; clearly list anything to buy.\n\nFunctions: 8 Note buttons (one major scale), one LED per Note button, 4 Knobs (volume, waveform, filter, vibrato or echo). Encoder: the user did not mention having any, so leave it out. \n\nRequirements:\n- Verify the pins actually exposed on the Super Mini and show that everything fits. Pots on ADC1 only, avoiding strapping GPIO2 if possible (e.g. GPIO0, 1, 3, 4). Avoid GPIO5 as analog. Treat GPIO2, 8 and 9 as strapping pins and check boot state, including a child holding Note buttons at power-up; note GPIO8's onboard LED and keep USB flashing/debug working.\n- Choose the button/LED scheme (e.g. matrix, shared pins, or LEDs wired to the buttons) and explain why. Address chords/ghosting, state which button combinations work, and whether LEDs can be animated independently of the buttons.\n- LEDs: suitable resistors per color, noting that blue and white have a high forward voltage against 3.3 V; no 5 V on any GPIO; keep pin currents within limits.\n- Audio: one GPIO with PWM or sigma-delta (the C3 has no DAC), RC filter, attenuation to suit the LM386 input, fixed hardware loudness limit the child cannot raise, LM386 at gain 20, output Zobel network, series speaker capacitor (220-470 uF, 10 V or more), supply decoupling, and quiet startup with the pin floating at boot. Check the LM386M's minimum supply voltage and output power at 5 V.\n- Pots as dividers from 3.3 V with 100 nF from wiper to GND.\n- Power budget with worst-case total against 500 mA, and bulk capacitance consistent with USB inrush.\n- Loudness must be measured at the child's listening distance before use.\n\nDo not write firmware or design the case. Report back briefly: the pin map, main decisions and trade-offs, parts the user must check or buy, and assumptions. Only raise a Question if a missing fact truly blocks the design; otherwise state an Assumption.",
+      "attachments": [],
+      "status": "done",
+      "answer": "I've staged `hardware/circuit.md`, marked **UNTESTED**. Everything fits on the ESP32-C3 Super Mini using 12 of its 13 GPIOs. The pinout and part limits are from general knowledge, because the Project has no datasheets. Check them against your board and parts before soldering.\n\n## Pin map\n\n| GPIO | Use |\n| --- | --- |\n| 0, 1, 3, 4 | Volume, waveform, filter, and vibrato or echo Knobs (ADC1) |\n| 2 | Audio PWM, pulled high for boot |\n| 5, 6, 7, 10 | Four columns shared by Note buttons and LEDs |\n| 8 | LED bank select, shared with the onboard LED |\n| 9 | Unconnected, kept for the BOOT button |\n| 20, 21 | Two Note button rows |\n\nUSB flashing and debugging stay free. Held Note buttons should not affect boot.\n\n## Main decisions and trade-offs\n- **Note buttons:** the 2 x 4 matrix needs no diodes. The pairs C-D, E-F, G-A and B-high C each share a column.\n    - Any two buttons work, as does any chord with at most one note from each pair, such as C-E-G.\n    - Both notes of a pair plus any third button is ambiguous, so firmware must ignore the extra note. Eight 1N4148 diodes would remove this limit.\n- **LEDs:** they can be animated independently of the buttons. D, F, A and high C must be blue or white, because their higher forward voltage prevents false button readings. Their brightness may vary on 3.3 V.\n- **Loudness:** a fixed 33 ohm resistor in series with the speaker limits it to about 6 mW for a full-scale sine, or about 30 mW in a fault. The volume Knob cannot bypass it. Measure the loudness before the child uses the toy.\n- **Power:** the estimated worst case is 116 mA with the radio off, or 426 mA if Wi-Fi is left on by mistake.\n\n## Check or buy\n- **LM386 marking:** it should be LM386M-1, which works from 4 V. If it is surface-mount, buy an SO-8 to DIP adapter.\n- **Amplifier supply resistor:** 10 ohm, 0.25 W, fusible or flameproof.\n- **Your stock:** check the resistor and capacitor values against the parts list, especially the 220 uF, 10 V speaker capacitor.\n- **TDA2822:** it is not a drop-in backup, so using it would mean redesigning the audio section.\n\n## Assumptions\n- The board has the usual pinout, with its onboard LED on GPIO8.\n- The LEDs are ordinary two-leg types, and the buttons are momentary and normally open.\n- The scale is C major.\n- The child listens from about 30 cm. My project limit there is 75 dB(A), which does not prove compliance with a toy standard.\n\n`README.md` and `GLOSSARY.md` still describe an I2S amplifier. I left them unchanged because you asked for one document, but they should be updated if you approve this design.",
+      "calls": [
+       {
+        "id": "tc-c56f334b",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-f4613746",
+        "name": "list_files",
+        "args": {
+         "path": "hardware"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-4da4a1ec",
+        "name": "list_files",
+        "args": {
+         "path": "docs"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-6ee82a79",
+        "name": "list_files",
+        "args": {
+         "path": "firmware"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-4b146b96",
+        "name": "search_files",
+        "args": {
+         "query": "GPIO",
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-3131f80f",
+        "name": "propose_change",
+        "args": {
+         "path": "hardware/circuit.md",
+         "content": "# Toy Synth circuit and pin map, version 1\n\n**Status: UNTESTED.** Nothing here has been built or measured. Chip and board facts are from general knowledge, not from datasheets in this Project. Check them against the datasheets and your board's silkscreen before soldering. Do not give the toy to the \u2026",
+         "delete": false
+        },
+        "done": true
+       }
+      ]
+     },
+     {
+      "id": "as-bbfd2ee11e",
+      "role": "QA",
+      "task": "Review the Change Set the Crew has just proposed. Staged files: [{\"path\": \"@engineering-team/workshop.md\", \"action\": \"change\"}, {\"path\": \"GLOSSARY.md\", \"action\": \"change\"}, {\"path\": \"README.md\", \"action\": \"change\"}, {\"path\": \"hardware/circuit.md\", \"action\": \"add\"}]. Read the current Project files as needed; the proposed diffs are:\n\n@engineering-team/workshop.md (change):\n--- a/@engineering-team/workshop.md\n+++ b/@engineering-team/workshop.md\n@@ -23,7 +23,8 @@\n - Audio amplifier bare chips (not modules): LM386M, TDA2822, TDA2030A\n - Speakers: 8 ohm, 50 mm diameter\n - Potentiometers: 1k, 2k, 5k, 20k, 50k, 100k, 500k, 1M (quantities and tapers not stated)\n-- Push buttons, LEDs (quantities and types not stated)\n+- Push buttons: a box of different sizes (exact types not stated)\n+- LEDs: many plain LEDs in red, green, yellow, blue and white, 5 mm and 3 mm; no WS2812\n - Basic resistors, electrolytic capacitors and ceramic capacitors (values not stated)\n - Transistors: 2N2222, a few MOSFETs (types not stated)\n \n\n\nGLOSSARY.md (change):\n--- a/GLOSSARY.md\n+++ b/GLOSSARY.md\n@@ -5,6 +5,8 @@\n - **Potentiometer (pot)**: a variable resistor with end stops, read as an analog voltage.\n - **Encoder**: a rotary control that reports steps and direction and turns endlessly.\n - **Taper**: how a pot's resistance changes with rotation, linear or logarithmic.\n-- **I2S**: the digital audio connection between the ESP32-C3 and the amplifier.\n-- **Amplifier**: the module that turns I2S audio into power for the speaker.\n-- **I/O expander**: a chip that adds input and output pins over I2C.\n+- **PWM**: a fast pulse signal whose pulse width carries the audio; an RC filter smooths it before the amplifier.\n+- **Matrix**: note buttons and LEDs wired in rows and columns so that they share pins.\n+- **I2S**: a digital audio connection used by some amplifier modules; not used in the current design.\n+- **Amplifier**: the chip (LM386M) that turns the filtered audio signal into power for the speaker.\n+- **I/O expander**: a chip that adds input and output pins over I2C; not used in the current design.\n\n\nREADME.md (change):\n--- a/README.md\n+++ b/README.md\n@@ -1,29 +1,29 @@\n # Toy Synth\n \n-A small, sturdy synthesizer for a kid: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n+A small, sturdy synthesizer for a 5-year-old: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n \n-Status: concept. Nothing here has been built or tested yet.\n+Status: first circuit design on paper. Nothing here has been built or tested yet.\n \n ## Known requirements\n \n - Controller: ESP32-C3 Super Mini\n - Power: 5 V from a USB port, no battery\n-- Controls: push buttons, plus potentiometers and/or rotary encoders\n+- Controls: push buttons and potentiometers\n - Sound: 8 ohm, 50 mm speaker\n-- Lights: LEDs\n+- Lights: plain LEDs\n - Case: 3D printed, with parts in different colors if useful\n \n-## Proposed starting concept\n+## Proposed design\n \n-These are proposals, to be confirmed during design.\n+The pin map, wiring, component values and power budget are in `hardware/circuit.md`.\n \n | Function | Proposal |\n | --- | --- |\n-| Notes | 8 push buttons, one major scale |\n-| Knobs | Up to 4 potentiometers: volume, waveform, filter, vibrato or echo |\n-| Encoder | Optional: choose instrument or scale |\n-| Audio | I2S amplifier module (e.g. MAX98357A) driving one speaker |\n-| Lights | One LED per note button |\n+| Notes | 8 note buttons, C major scale |\n+| Knobs | 4 potentiometers: volume, waveform, filter, and vibrato or echo |\n+| Encoder | None in this version |\n+| Audio | PWM from one pin, RC filter, LM386M amplifier chip, one speaker |\n+| Lights | One plain LED per note button |\n \n ## Design notes\n \n@@ -38,18 +38,17 @@\n \n ### An amplifier is required\n \n-A GPIO pin cannot drive an 8 ohm speaker, and the ESP32-C3 has no built-in DAC. An I2S amplifier module solves both.\n+A GPIO pin cannot drive an 8 ohm speaker, and the ESP32-C3 has no built-in DAC. A filtered PWM signal feeds an LM386M amplifier chip instead. An I2S module such as the MAX98357A would sound cleaner, but it needs three pins and a new pin map.\n \n ### Pins are limited\n \n-The Super Mini exposes few GPIOs, and some are strapping pins (GPIO2, GPIO8, GPIO9). Buttons, LEDs, knobs and audio will probably not all fit directly. Options are an I2C I/O expander such as the MCP23017, a button matrix, or addressable LEDs.\n+The note buttons and LEDs share pins in a matrix, so no I/O expander is needed. Some button combinations are limited; see `hardware/circuit.md`.\n \n ## Open points\n \n-- Age of the child\n-- Amplifier module availability\n-- Quantity and type of buttons, LEDs, encoders and potentiometers\n-- Pin map and power budget\n+- Check the board pinout, LM386M marking and component values against the real parts\n+- Button sizes and mounting\n+- Loudness, to be measured at the child's listening distance before use\n - Case size and layout\n \n ## Folders\n\n\nhardware/circuit.md (add):\n--- /dev/null\n+++ b/hardware/circuit.md\n@@ -0,0 +1,259 @@\n+# Toy Synth circuit and pin map, version 1\n+\n+**Status: UNTESTED.** Nothing here has been built or measured. Chip and board facts are from general knowledge, not from datasheets in this Project. Check them against the datasheets and your board's silkscreen before soldering. Do not give the toy to the child until section 9 is complete.\n+\n+This is the only pin map. Firmware must follow it.\n+\n+## 1. Pin map\n+\n+The usual Super Mini exposes 13 GPIOs: 0 to 10, 20 and 21. USB uses GPIO18 and GPIO19 internally, so flashing and debugging do not use any pin below. This design uses 12 pins.\n+\n+| GPIO | Name | Use | State at power-up |\n+| --- | --- | --- | --- |\n+| 0 | POT_VOL | Volume Knob (ADC1) | Input |\n+| 1 | POT_WAVE | Waveform Knob (ADC1) | Input |\n+| 2 | AUDIO | PWM audio output | Strapping pin, must be high: R1 pulls it up |\n+| 3 | POT_FILT | Filter Knob (ADC1) | Input |\n+| 4 | POT_FX | Vibrato or echo Knob (ADC1) | Input |\n+| 5 | COL1 | Notes C and D | Input |\n+| 6 | COL2 | Notes E and F | Input |\n+| 7 | COL3 | Notes G and A | Input |\n+| 8 | LED_SEL | LED bank select | Strapping pin: any level for normal boot, high for flashing. Pulled up by the onboard LED |\n+| 9 | none | **Leave unconnected** | Strapping pin: low enters flashing mode. Used by the BOOT button |\n+| 10 | COL4 | Notes B and high C | Input |\n+| 20 | ROW_A | Note buttons C, E, G, B | UART input |\n+| 21 | ROW_B | Note buttons D, F, A, high C | UART output: sends boot text, harmless here |\n+\n+**Note buttons held at power-up:** they connect only to GPIO5, 6, 7, 10, 20 and 21. They cannot pull GPIO2 or GPIO9 low, so the toy boots normally.\n+\n+**Do not add** external pull resistors to the COL pins or GPIO8. They would upset button reading or the boot state.\n+\n+## 2. Note buttons\n+\n+Each Note button connects a ROW to a COL through its own 1 k resistor:\n+\n+`ROW ---- button ---- 1 k ---- COL`\n+\n+| Note | ROW | COL |\n+| --- | --- | --- |\n+| C | ROW_A (20) | COL1 (5) |\n+| D | ROW_B (21) | COL1 (5) |\n+| E | ROW_A (20) | COL2 (6) |\n+| F | ROW_B (21) | COL2 (6) |\n+| G | ROW_A (20) | COL3 (7) |\n+| A | ROW_B (21) | COL3 (7) |\n+| B | ROW_A (20) | COL4 (10) |\n+| High C | ROW_B (21) | COL4 (10) |\n+\n+On a 4-leg button, use two diagonally opposite legs, and confirm with a multimeter that they connect only when pressed.\n+\n+### Why this scheme\n+\n+- One pin per button and per LED needs 16 pins. Only 9 remain after the Knobs.\n+- Sharing one pin per note would need all three strapping pins.\n+- Wiring each LED to its button would prevent light animations.\n+- This matrix uses only stock parts, and the LEDs stay independent of the buttons.\n+\n+### Which combinations work\n+\n+The pairs sharing a COL are C-D, E-F, G-A and B-high C.\n+\n+| Pressed | Result |\n+| --- | --- |\n+| Any one or two Note buttons | Correct |\n+| Any chord with at most one button from each pair | Correct, e.g. C-E-G, F-A-high C, G-B-D, C-E-G-high C |\n+| Both buttons of a pair plus any other button | Ambiguous: a false extra note appears, e.g. C+D+E also reads as F |\n+\n+Firmware must detect the last case (two or more COLs with both notes active), keep the notes already sounding and ignore new ones until it clears.\n+\n+**Optional upgrade:** eight 1N4148 diodes make every combination work. Put one in series with each button, anode towards ROW and banded end towards COL. No other change is needed.\n+\n+## 3. Note LEDs\n+\n+Each COL drives two LEDs, wired in opposite directions to LED_SEL (GPIO8). The long leg is the anode (+).\n+\n+| Note | Color | Anode side | Cathode side | Resistor |\n+| --- | --- | --- | --- | --- |\n+| C | Red | COL1 | LED_SEL | 470 ohm |\n+| E | Yellow | COL2 | LED_SEL | 470 ohm |\n+| G | Green | COL3 | LED_SEL | 330 ohm |\n+| B | Red | COL4 | LED_SEL | 470 ohm |\n+| D | Blue | LED_SEL | COL1 | 150 ohm |\n+| F | White | LED_SEL | COL2 | 150 ohm |\n+| A | Blue | LED_SEL | COL3 | 150 ohm |\n+| High C | White | LED_SEL | COL4 | 150 ohm |\n+\n+Put each resistor in series with its LED, on either side.\n+\n+- **D, F, A and high C must be blue or white.** Their high forward voltage blocks a false path during button reading. The other four can be red, yellow or green.\n+- Blue and white need about 2.6 to 3.0 V, leaving little from 3.3 V. Expect about 1 to 4 mA, and some variation in brightness. Do not supply them from 5 V.\n+- Expected current is at most about 4 mA per LED and 20 mA on GPIO8, including the onboard LED. Do not lower the resistor values.\n+- The onboard LED flickers while the C, E, G, B bank is active. This is normal.\n+\n+### Drive sequence\n+\n+Repeat about every 2 ms:\n+\n+| Step | LED_SEL | COL pins | ROW pins |\n+| --- | --- | --- | --- |\n+| 1. C, E, G, B LEDs | Low | High = on, low = off | High-impedance |\n+| 2. D, F, A, high C LEDs | High | Low = on, high = off | High-impedance |\n+| 3. Discharge, a few microseconds | High-impedance | Low | High-impedance |\n+| 4. Read ROW_A | High-impedance | Inputs, internal pull-down | A high, B high-impedance |\n+| 5. Read ROW_B | High-impedance | Inputs, internal pull-down | B high, A high-impedance |\n+\n+Repeat step 3 between steps 4 and 5. Wait about 50 microseconds before each reading. High-impedance means input with no pull. Turn COLs into inputs before driving a ROW. If the sequence is wrong, the 1 k resistors limit the current to a safe level.\n+\n+## 4. Knobs\n+\n+`3V3 ---- Rs ---- outer pin | wiper ---- GPIO | other outer pin ---- GND`\n+\n+| Knob | GPIO | Pot | Rs |\n+| --- | --- | --- | --- |\n+| Volume | 0 | 20k | 6.8 k |\n+| Waveform | 1 | 5k | 1.8 k |\n+| Filter | 3 | 50k | 18 k |\n+| Vibrato or echo | 4 | 100k | 33 k |\n+\n+- Fit 100 nF from each wiper to GND, close to the ESP32-C3.\n+- Rs keeps the highest reading near 2.5 V, about where the ADC stops being accurate. Without Rs the circuit is still safe, but roughly the last quarter of the turn does little.\n+- If a Knob works backwards, swap the two outer connections, keeping Rs on the 3V3 side.\n+- Firmware must calibrate each Knob and correct its taper.\n+- Never connect a pot to 5 V.\n+\n+## 5. Audio\n+\n+### Input filter and level\n+\n+```\n+3V3 -- R1 10 k --+\n+                 |\n+GPIO2 -----------+-- R2 4.7 k --+-- C2 100 nF -- R3 47 k --+-- LM386 pin 3\n+                                |                          |\n+                            C1 4.7 nF                  R4 2.7 k and C3 10 nF\n+                                |                      (each to GND)\n+                               GND\n+```\n+\n+- PWM: about 78 kHz, 10 bit. The filter passes sound up to roughly 5 kHz.\n+- A full-scale signal gives about 80 mV peak at pin 3, well below the LM386 input limit of 0.4 V.\n+\n+### LM386\n+\n+| Pin | Connect to |\n+| --- | --- |\n+| 1 and 8 | Leave open (gain 20) |\n+| 2 (-in) | GND |\n+| 3 (+in) | Input filter above |\n+| 4 | GND |\n+| 5 (output) | Zobel network and C7 |\n+| 6 (supply) | AMP_5V |\n+| 7 (bypass) | C6 10 uF to GND, + at pin 7 |\n+\n+- **AMP_5V:** board 5V pin, then R5 10 ohm, then pin 6. From pin 6 to GND fit C4 47 uF (+ at pin 6) and C5 100 nF, both close to the chip.\n+- **Zobel network:** pin 5, then R6 10 ohm, then C8 47 nF, then GND. 100 nF also works.\n+- **Speaker:** pin 5, then C7 220 uF (+ at pin 5), then R7 33 ohm, then speaker, then GND. C7 can be 100 to 470 uF.\n+\n+The LM386M-1 needs at least 4 V, so 5 V is enough. An LM386N-4 needs at least 5 V and is not suitable. At 5 V into 8 ohm, the chip could deliver roughly 0.15 to 0.2 W (estimate). This design deliberately uses far less.\n+\n+### Fixed loudness limit\n+\n+R7 is the hardware limit. The volume Knob is read only by firmware and cannot bypass it.\n+\n+| Case | Estimated speaker power |\n+| --- | --- |\n+| Full-scale sine | 6 mW |\n+| Full-scale square wave | 12 mW |\n+| Amplifier fully clipped by a fault | At most about 30 mW |\n+\n+With an assumed speaker sensitivity of 85 dB at 1 W and 1 m, a full-scale sine gives about 74 dB at 30 cm. The real figure may differ by many dB, so it must be measured.\n+\n+**Never bypass R7.** If the toy is too loud, increase it to 47, 68 or 100 ohm. Lower it only after a measurement shows there is room.\n+\n+### Quiet startup\n+\n+R1 holds the audio pin high during boot instead of leaving it floating. C2 blocks the steady voltage. Firmware must start with the output constantly high, fade to 50 % over about 200 ms, and then start sound at a low level. A soft thump at plug-in is possible, and R7 limits it.\n+\n+## 6. Power and ground\n+\n+- Power only through the board's USB socket. 3V3 comes from the board's own regulator.\n+- Join the LM386 and speaker grounds together, and run one wire from there to board GND. Connect the pot, C1, C3 and R4 grounds to board GND separately from the speaker return.\n+- Keep the wire to LM386 pin 3 short and away from the LED and speaker wires.\n+- R5 limits the C4 charging current to about 0.5 A for under 1 ms. Do not add a large capacitor directly to the board's 5V pin: USB allows only about 10 uF there, and the board already has some.\n+- Use a flameproof or fusible type for R5. A short after it could put about 2.5 W into it.\n+\n+### Power budget\n+\n+| Load | Radio off (normal) | Radio on by mistake |\n+| --- | --- | --- |\n+| ESP32-C3 | 40 mA | 350 mA peak |\n+| LEDs, one bank at a time | 20 mA | 20 mA |\n+| Current through pressed buttons | 10 mA | 10 mA |\n+| Pots and pull-up | 1 mA | 1 mA |\n+| Board power LED | 5 mA | 5 mA |\n+| LM386, fully clipped | 40 mA | 40 mA |\n+| **Total** | **116 mA** | **426 mA** |\n+\n+Both are below 500 mA. Firmware must keep Wi-Fi and Bluetooth off.\n+\n+## 7. Parts\n+\n+### From stock: check values and quantities\n+\n+| Part | Quantity |\n+| --- | --- |\n+| ESP32-C3 Super Mini, LM386M, 8 ohm speaker | 1 each |\n+| Push buttons, same type | 8 |\n+| LEDs: 2 red, 1 yellow, 1 green, 2 blue, 2 white | 8 |\n+| Pots 5k, 20k, 50k, 100k | 1 each |\n+| 1 k resistor | 8 |\n+| 150 ohm resistor | 4 |\n+| 470 ohm resistor | 3 |\n+| 330 ohm resistor | 1 |\n+| 10 ohm resistor (R6) | 1 |\n+| 33 ohm resistor, at least 0.25 W (R7) | 1 |\n+| 1.8 k, 2.7 k, 4.7 k, 6.8 k, 10 k, 18 k, 33 k, 47 k resistors | 1 each |\n+| 100 nF ceramic: 4 pots, C2, C5 | 6 |\n+| 4.7 nF, 10 nF, 47 nF ceramic | 1 each |\n+| 10 uF, 47 uF, 220 uF electrolytic, 10 V or more | 1 each |\n+\n+The 2N2222 transistors and MOSFETs are not needed.\n+\n+### To buy\n+\n+| Part | Needed? |\n+| --- | --- |\n+| SO-8 to DIP adapter | Only if the LM386M is surface-mount, which the M suffix suggests |\n+| 10 ohm fusible or flameproof resistor, 0.25 W (R5) | Yes, unless in stock |\n+| Any missing value above | Yes |\n+| 8 x 1N4148 diodes | Optional, for unrestricted chords |\n+\n+The TDA2822 is not a drop-in backup: its pinout and gain differ, so section 5 would need redesign.\n+\n+## 8. Assumptions\n+\n+- The board has the usual Super Mini pinout and an onboard LED from 3V3 to GPIO8, lit when the pin is low.\n+- The amplifier is an LM386M-1.\n+- The LEDs are ordinary two-leg types without built-in resistors.\n+- The Note buttons are normally open and momentary.\n+- The scale is C major. Firmware can change the notes, but the pairs above stay the same.\n+- The child's listening distance is about 30 cm.\n+- The 75 dB(A) limit below is a cautious project target, not proof of compliance with a toy standard.\n+\n+## 9. Bring-up checks\n+\n+Stop and unplug if anything gets hot or smells.\n+\n+1. **Before power:** check that 5V to GND and 3V3 to GND are not shorted. Check LED, C4, C6 and C7 polarity.\n+2. **Board alone:** flash a test program over USB. Compare the silkscreen with section 1. If a USB-C to USB-C cable gives no power, try a USB-A to USB-C cable.\n+3. **Knobs:** add the pots. Each wiper must stay between 0 and about 2.6 V, and never exceed 3.3 V.\n+4. **Note buttons:** test every button, every pair and the chords in section 2. Confirm that C+D+E is handled as ambiguous.\n+5. **LEDs:** light each one alone, then all together. Repeat while holding buttons. Check button reading again with the LEDs running.\n+6. **Boot:** power up 10 times with no buttons held, then 10 times with all 8 held. It must start every time. Also flash once with all 8 held.\n+7. **Amplifier without speaker:** AMP_5V must stay at or above 4.0 V, and pin 5 must be about half of it. After C7, the voltage must settle near 0 V. For this test, connect 1 k from the C7 negative end to GND.\n+8. **Speaker:** start at low volume. Listen for startup thump, hum and noise from LED switching.\n+9. **Current:** measure the USB current with all LEDs on and maximum sound. Expect about 120 mA or less. Investigate anything above 200 mA.\n+10. **Loudness, required before use:** in the finished case, play a full-scale square wave at maximum volume and try several notes, since the speaker may have a loud resonance. Measure in dB(A) at 30 cm and, if closer, at the child's real distance. If any reading exceeds 75 dB(A), increase R7 and repeat. Also measure at about 2.5 cm, in case the child puts an ear to the speaker, and increase R7 if it exceeds 85 dB(A). A phone app is only a rough guide, so use a sound level meter.\n+11. **Heat:** after 30 minutes at maximum sound and light, R5, R7, the LM386 and the board must be comfortable to touch.\n+\n+Record the results here and keep the UNTESTED mark until every check passes.\n\n\nDeterministic checks (kicad-cli ERC/DRC, firmware compile):\nVerification: no KiCad or firmware files changed; nothing to check.",
+      "attachments": [],
+      "status": "done",
+      "answer": "QA: pass\n\nI found no blocking errors. I made one small fix in `README.md`: its potentiometer note still wired both outer pins straight to 3.3 V and GND. `hardware/circuit.md` adds a series resistor on the 3.3 V side, so the note now says so. This is now part of the Change Set.\n\n**Checked by reading and hand calculation (nothing was simulated, built or checked against datasheets)**\n- **Pins:** 12 are used, the knobs are on ADC1 and GPIO9 is left free. The strapping pins look safe.\n- **Buttons and LEDs:** the drive sequence, the chord limits and the rule for detecting ambiguous presses are consistent.\n- **Values:** the knob resistors, audio input level, speaker power estimates, power totals and parts quantities agree with each other.\n- **Project documents:** the README and glossary match the new design.\n\n**Findings to pass on (not blocking)**\n1. **The close-range loudness check will probably fail with 33 ohm.**\n   - The document's own assumptions give about 74 dB at 30 cm. Scaled to 2.5 cm, that is roughly 95 dB, against the 85 dB(A) limit in section 9, check 10.\n   - Even 100 ohm would only bring it down to about 87 dB.\n   - This is a rough upper estimate: simple distance scaling is poor that close, and A-weighting lowers the reading.\n   - Expect to need a larger R7, or a case that keeps the ear farther from the speaker, such as a recessed speaker behind a grille. Decide this before fixing the case design. The toy would also be quieter at 30 cm.\n2. **A green LED may be dim.** Some green LEDs need about 3 V, like blue and white ones, and would be faint with 330 ohm. Check yours on a breadboard.\n3. **Buttons:** the design needs 8 of the same type, but the Workshop Profile only says you have a box of different sizes. Check this before designing the case.\n4. **Workshop Profile:** I couldn't check the new button and LED entries against your own words in the Project files. Confirm them when you approve.\n5. **Memory is out of date:** `.crew/memory.md` still says nothing has been designed and that the button and LED counts are awaited. The Lead should update it.\n\nThe circuit is still **untested**. Complete all the checks in section 9, including measuring loudness, before your child uses the toy.",
+      "calls": [
+       {
+        "id": "tc-e335e1cc",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-32dfb9a8",
+        "name": "read_file",
+        "args": {
+         "path": "README.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-2c3cf86b",
+        "name": "search_files",
+        "args": {
+         "query": "I2S",
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-f49db475",
+        "name": "read_file",
+        "args": {
+         "path": ".crew/staging/files/README.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-ada5276c",
+        "name": "search_files",
+        "args": {
+         "query": "WS2812",
+         "path": ".crew"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-64459e6c",
+        "name": "search_files",
+        "args": {
+         "query": "different size",
+         "path": ".crew"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-03984894",
+        "name": "search_files",
+        "args": {
+         "query": "encoder",
+         "path": ".crew/sessions"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-1106dfe9",
+        "name": "propose_change",
+        "args": {
+         "path": "README.md",
+         "content": "# Toy Synth\n\nA small, sturdy synthesizer for a 5-year-old: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n\nStatus: first circuit design on paper. Nothing here has been built or tested yet.\n\n## Known requirements\n\n- Controller: ESP32-C3 Super Mini\n- Power: 5 V \u2026",
+         "delete": false
+        },
+        "done": true
+       }
+      ]
+     }
+    ]
+   },
+   "at": "2026-12-29T21:25:47"
+  },
+  {
+   "role": "user",
+   "content": "generate an image for me to see the enclosure.",
+   "at": "2026-12-29T21:29:32"
+  },
+  {
+   "role": "assistant",
+   "content": "I've drawn the enclosure as a picture with a top view and a side view: `docs/enclosure-concept.svg`. It's in the Change Set for your approval, and once approved it opens in any web browser. I can't generate photo-style images, so this is a flat, colored drawing, and I haven't been able to preview how it renders.\n\n**What it shows**\n- **Case:** a teal top with rounded corners and a dark base, about 200 x 140 x 45 mm, not counting the knobs and buttons. The base closes with screws from below.\n- **Note buttons:** eight large caps along the front, C to high C, each 19 x 40 mm and held from inside.\n- **Lights:** one LED above each button behind a fixed window, so it can't be pulled out. The colors match the circuit, and I matched the button caps to them.\n- **Knobs:** four 25 mm orange knobs for volume, waveform, filter, and vibrato or echo.\n- **Speaker:** at the back left, behind a grille of small holes.\n- **USB cable:** leaves from the back and is clamped inside so it can't be yanked loose.\n\n**Assumptions**\n- All sizes are provisional, because I don't have measurements of your buttons, pots or speaker depth.\n- The colors are only suggestions and depend on the filament you have.\n- The case should fit flat on either of your printers, with the top, base, caps and knobs printed separately.\n\nThis is a concept picture, **not a printable model**. For the 3D model, I need:\n1. The body size and total height of the 8 matching buttons you pick\n2. The shaft diameter and shape (round, D-shaped or splined) of the four pots\n3. The depth of the speaker\n\nIs this the look you want, or would you change the shape, colors or layout? It's easiest to change now, before the 3D model.\n\nQA: pass (full report under QA in the Crew panel)",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-f7d0c600",
+      "name": "list_files",
+      "args": {
+       "path": "."
+      },
+      "done": true
+     },
+     {
+      "id": "tc-d0a3eea4",
+      "name": "list_files",
+      "args": {
+       "path": "hardware"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-69dea622",
+      "name": "read_file",
+      "args": {
+       "path": "hardware/circuit.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-588efff2",
+      "name": "propose_change",
+      "args": {
+       "path": "docs/enclosure-concept.svg",
+       "content": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 1110\" font-family=\"Arial, Helvetica, sans-serif\" fill=\"#23303d\">\n  <title>Toy Synth enclosure concept</title>\n  <defs>\n    <pattern id=\"holes\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">\n      <circle cx=\"10\" cy=\"10\" r=\"5\" fill=\"#12\u2026",
+       "delete": false
+      },
+      "done": true
+     }
+    ],
+    "assignments": [
+     {
+      "id": "as-9a728cff5d",
+      "role": "QA",
+      "task": "Review the Change Set the Crew has just proposed. Staged files: [{\"path\": \"docs/enclosure-concept.svg\", \"action\": \"add\"}]. Read the current Project files as needed; the proposed diffs are:\n\ndocs/enclosure-concept.svg (add):\n--- /dev/null\n+++ b/docs/enclosure-concept.svg\n@@ -0,0 +1,108 @@\n+<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1000 1110\" font-family=\"Arial, Helvetica, sans-serif\" fill=\"#23303d\">\n+  <title>Toy Synth enclosure concept</title>\n+  <defs>\n+    <pattern id=\"holes\" width=\"20\" height=\"20\" patternUnits=\"userSpaceOnUse\">\n+      <circle cx=\"10\" cy=\"10\" r=\"5\" fill=\"#12343b\"/>\n+    </pattern>\n+    <g id=\"knob\">\n+      <circle cx=\"3\" cy=\"6\" r=\"50\" fill=\"#000\" opacity=\"0.25\"/>\n+      <circle r=\"50\" fill=\"#f4a261\" stroke=\"#b86b2d\" stroke-width=\"3\"/>\n+      <circle r=\"36\" fill=\"#f7b984\"/>\n+      <rect x=\"-5\" y=\"-46\" width=\"10\" height=\"34\" rx=\"5\" fill=\"#fff\"/>\n+    </g>\n+    <g id=\"cap\">\n+      <rect x=\"-35\" y=\"4\" width=\"76\" height=\"160\" rx=\"18\" fill=\"#000\" opacity=\"0.25\"/>\n+      <rect x=\"-38\" y=\"0\" width=\"76\" height=\"160\" rx=\"18\" stroke=\"#23303d\" stroke-width=\"3\"/>\n+      <rect x=\"-28\" y=\"10\" width=\"56\" height=\"60\" rx=\"12\" fill=\"#fff\" opacity=\"0.22\"/>\n+    </g>\n+  </defs>\n+\n+  <rect width=\"1000\" height=\"1110\" fill=\"#f5f2ea\"/>\n+  <text x=\"100\" y=\"42\" font-size=\"28\" font-weight=\"bold\">Toy Synth: enclosure concept</text>\n+  <text x=\"100\" y=\"70\" font-size=\"16\">Not a print file. All sizes are provisional.</text>\n+\n+  <!-- Top view -->\n+  <path d=\"M760 114 V76\" stroke=\"#333\" stroke-width=\"14\"/>\n+  <rect x=\"746\" y=\"96\" width=\"28\" height=\"18\" rx=\"4\" fill=\"#555\"/>\n+  <text x=\"784\" y=\"94\" font-size=\"15\">USB cable, clamped inside</text>\n+  <rect x=\"100\" y=\"110\" width=\"800\" height=\"560\" rx=\"48\" fill=\"#2a9d8f\" stroke=\"#1b6b62\" stroke-width=\"5\"/>\n+  <rect x=\"112\" y=\"122\" width=\"776\" height=\"536\" rx=\"38\" fill=\"none\" stroke=\"#6cc5ba\" stroke-width=\"3\"/>\n+\n+  <circle cx=\"230\" cy=\"270\" r=\"100\" fill=\"#238579\"/>\n+  <circle cx=\"230\" cy=\"270\" r=\"90\" fill=\"url(#holes)\"/>\n+  <text x=\"230\" y=\"400\" font-size=\"17\" fill=\"#fff\" text-anchor=\"middle\">Speaker</text>\n+\n+  <use href=\"#knob\" transform=\"translate(415 260) rotate(-60)\"/>\n+  <use href=\"#knob\" transform=\"translate(550 260) rotate(-15)\"/>\n+  <use href=\"#knob\" transform=\"translate(685 260) rotate(30)\"/>\n+  <use href=\"#knob\" transform=\"translate(820 260) rotate(70)\"/>\n+  <g font-size=\"17\" fill=\"#fff\" text-anchor=\"middle\">\n+    <text x=\"415\" y=\"342\">Volume</text>\n+    <text x=\"550\" y=\"342\">Waveform</text>\n+    <text x=\"685\" y=\"342\">Filter</text>\n+    <text x=\"820\" y=\"342\">Vibrato/echo</text>\n+  </g>\n+\n+  <g stroke=\"#12343b\" stroke-width=\"3\">\n+    <circle cx=\"178\" cy=\"450\" r=\"10\" fill=\"#ff5a4f\"/>\n+    <circle cx=\"270\" cy=\"450\" r=\"10\" fill=\"#4a8dff\"/>\n+    <circle cx=\"362\" cy=\"450\" r=\"10\" fill=\"#ffd93b\"/>\n+    <circle cx=\"454\" cy=\"450\" r=\"10\" fill=\"#ffffff\"/>\n+    <circle cx=\"546\" cy=\"450\" r=\"10\" fill=\"#58d66a\"/>\n+    <circle cx=\"638\" cy=\"450\" r=\"10\" fill=\"#4a8dff\"/>\n+    <circle cx=\"730\" cy=\"450\" r=\"10\" fill=\"#ff5a4f\"/>\n+    <circle cx=\"822\" cy=\"450\" r=\"10\" fill=\"#ffffff\"/>\n+  </g>\n+  <use href=\"#cap\" x=\"178\" y=\"480\" fill=\"#d9362b\"/>\n+  <use href=\"#cap\" x=\"270\" y=\"480\" fill=\"#2563c9\"/>\n+  <use href=\"#cap\" x=\"362\" y=\"480\" fill=\"#f2c118\"/>\n+  <use href=\"#cap\" x=\"454\" y=\"480\" fill=\"#f4f4f4\"/>\n+  <use href=\"#cap\" x=\"546\" y=\"480\" fill=\"#2f9e44\"/>\n+  <use href=\"#cap\" x=\"638\" y=\"480\" fill=\"#2563c9\"/>\n+  <use href=\"#cap\" x=\"730\" y=\"480\" fill=\"#d9362b\"/>\n+  <use href=\"#cap\" x=\"822\" y=\"480\" fill=\"#f4f4f4\"/>\n+  <g font-size=\"30\" font-weight=\"bold\" text-anchor=\"middle\">\n+    <text x=\"178\" y=\"615\" fill=\"#fff\">C</text>\n+    <text x=\"270\" y=\"615\" fill=\"#fff\">D</text>\n+    <text x=\"362\" y=\"615\">E</text>\n+    <text x=\"454\" y=\"615\">F</text>\n+    <text x=\"546\" y=\"615\" fill=\"#fff\">G</text>\n+    <text x=\"638\" y=\"615\" fill=\"#fff\">A</text>\n+    <text x=\"730\" y=\"615\" fill=\"#fff\">B</text>\n+    <text x=\"822\" y=\"615\">C'</text>\n+  </g>\n+\n+  <g stroke=\"#23303d\" stroke-width=\"2\">\n+    <path d=\"M100 692 H900 M100 684 V700 M900 684 V700\"/>\n+    <path d=\"M922 110 V670 M914 110 H930 M914 670 H930\"/>\n+  </g>\n+  <text x=\"500\" y=\"715\" font-size=\"17\" text-anchor=\"middle\">200 mm</text>\n+  <text transform=\"translate(948 390) rotate(90)\" font-size=\"17\" text-anchor=\"middle\">140 mm</text>\n+\n+  <!-- Side view -->\n+  <text x=\"100\" y=\"765\" font-size=\"20\" font-weight=\"bold\">Side view</text>\n+  <rect x=\"250\" y=\"780\" width=\"160\" height=\"30\" rx=\"10\" fill=\"#d9362b\" stroke=\"#23303d\" stroke-width=\"3\"/>\n+  <rect x=\"580\" y=\"740\" width=\"100\" height=\"66\" rx=\"10\" fill=\"#f4a261\" stroke=\"#b86b2d\" stroke-width=\"3\"/>\n+  <path d=\"M780 885 H850\" stroke=\"#333\" stroke-width=\"14\"/>\n+  <rect x=\"776\" y=\"871\" width=\"18\" height=\"28\" rx=\"4\" fill=\"#555\"/>\n+  <path d=\"M220 930 V824 Q220 800 244 800 H756 Q780 800 780 824 V930 Z\" fill=\"#2a9d8f\" stroke=\"#1b6b62\" stroke-width=\"4\"/>\n+  <path d=\"M220 930 H780 V966 Q780 980 766 980 H234 Q220 980 220 966 Z\" fill=\"#264653\" stroke=\"#152a33\" stroke-width=\"4\"/>\n+  <rect x=\"520\" y=\"808\" width=\"200\" height=\"80\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\" stroke-dasharray=\"7 5\"/>\n+  <text x=\"620\" y=\"854\" font-size=\"15\" fill=\"#fff\" text-anchor=\"middle\">Speaker (inside)</text>\n+  <g stroke=\"#fff\" stroke-width=\"4\" stroke-dasharray=\"6 4\">\n+    <path d=\"M248 978 V905 M752 978 V905\"/>\n+  </g>\n+  <text x=\"500\" y=\"961\" font-size=\"15\" fill=\"#fff\" text-anchor=\"middle\">Base, closed with screws from below</text>\n+  <text x=\"235\" y=\"845\" font-size=\"15\" fill=\"#fff\">Front</text>\n+  <text x=\"860\" y=\"890\" font-size=\"15\">USB cable</text>\n+  <text x=\"330\" y=\"770\" font-size=\"15\" text-anchor=\"middle\">Note buttons</text>\n+  <text x=\"692\" y=\"775\" font-size=\"15\">Knobs</text>\n+  <path d=\"M196 800 V980 M188 800 H204 M188 980 H204\" stroke=\"#23303d\" stroke-width=\"2\"/>\n+  <text x=\"180\" y=\"896\" font-size=\"17\" text-anchor=\"end\">45 mm</text>\n+\n+  <g font-size=\"16\">\n+    <text x=\"100\" y=\"1025\">Note button caps are held from inside. Knobs must be firmly retained.</text>\n+    <text x=\"100\" y=\"1050\">LEDs sit behind fixed light windows, so they cannot be pulled out.</text>\n+    <text x=\"100\" y=\"1075\">Final sizes depend on the real push buttons, pots and speaker.</text>\n+  </g>\n+</svg>\n\n\nDeterministic checks (kicad-cli ERC/DRC, firmware compile):\nVerification: no KiCad or firmware files changed; nothing to check.",
+      "attachments": [],
+      "status": "done",
+      "answer": "QA: pass\n\nI found nothing that blocks this change. I checked the SVG source against `hardware/circuit.md` and `AGENTS.md` but did not render it, so layout and text overlap are judged from coordinates only.\n\n**Consistent with the Project**\n- There are 8 note buttons (C to high C), 4 knobs (volume, waveform, filter, vibrato or echo), one speaker and no encoder.\n- LED colours match the circuit table. D, F, A and high C are blue or white.\n- The top and side views agree on where the buttons, knobs and speaker sit, and on the 200 \u00d7 140 \u00d7 45 mm size.\n- The speaker is drawn at 50 mm diameter to the same scale.\n- The 200 \u00d7 140 mm footprint fits both printers.\n- The drawing shows a screw-closed base, a clamped USB cable, retained caps and knobs, and fixed LED windows. These are design intentions only; none is verified.\n\n**Minor points, none blocking**\n1. **Untested mark:** `AGENTS.md` asks for untested designs to be marked. The subtitle could read \"Untested. Not a print file. All sizes are provisional.\"\n2. **Location:** the README puts mechanical parts in `hardware/` and notes in `docs/`. A concept drawing can stay in `docs/`, but a later case design belongs in `hardware/`.\n3. **Note name:** the drawing says \"C'\", while the circuit document says \"High C\".\n4. **For the detailed case design:**\n   - The gaps between note button caps are about 4 mm, so check them for pinching.\n   - The gaps between knobs are about 9 mm, so check that a child can grip them.\n   - The 45 mm height depends on the real buttons, pots and speaker.",
+      "calls": [
+       {
+        "id": "tc-2f6fc521",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-8dc2f953",
+        "name": "list_files",
+        "args": {
+         "path": "docs"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-90fffe79",
+        "name": "read_file",
+        "args": {
+         "path": "hardware/circuit.md"
+        },
+        "done": true
+       }
+      ]
+     }
+    ]
+   },
+   "at": "2026-12-29T21:29:32"
+  },
+  {
+   "role": "user",
+   "content": "generate the firmware",
+   "at": "2026-12-29T21:45:24"
+  },
+  {
+   "role": "assistant",
+   "content": "The first complete firmware is ready for your approval in the Change Set. It's **untested: it hasn't been compiled or run on a board**, so the first build may need small fixes, most likely in the sound output code (`pwm_out`).\n\n**How it plays**\n- **Notes:** eight notes from C5 to C6, with several at once and soft starts and stops to avoid clicks. Each note lights its LED.\n- **Startup:** the sound fades in gently from a low level.\n- **Stuck button:** a note held for 30 seconds fades out.\n\n| Knob | Left to right |\n| --- | --- |\n| Volume | Silent to the firmware limit (60% of full scale) |\n| Waveform | Sine, triangle, square, sawtooth |\n| Filter | Soft to bright |\n| Vibrato or echo | Vibrato on the left, off in the center, echo on the right |\n\n**I now recommend adding the eight 1N4148 diodes.** Without them:\n- Pressing C, D and E at the same moment makes no sound, and a 5-year-old using a flat hand will probably do this often.\n- With C, D, E and F all held, letting go of one may not stop its note until another is released or 30 seconds pass.\n\nIf you fit them, set `HAS_NOTE_DIODES` to 1 in `firmware/include/config.h`.\n\n**What to do next**\n1. Approve the Change Set and open the `firmware` folder in PlatformIO.\n2. Compile both versions, `bringup` and `toy`. If you get errors, paste them here.\n3. Flash `bringup` for the breadboard test. It has USB test commands for the knobs, buttons, LEDs and sound, and `firmware/README.md` explains them.\n4. Calibrate the knobs, then listen for a faint buzz, which reading the knobs could cause.\n5. Flash `toy` before your kid uses it. It leaves out the test commands.\n\n**Before your kid plays with it**, complete all the checks in section 9 of `hardware/circuit.md`, including loudness. The 60% limit is only a starting value, not a proven safe level.\n\n**Assumptions**\n- You use PlatformIO with the Arduino framework (`espressif32@6.10.0`).\n- The pots are linear until you calibrate them.\n- The diodes aren't fitted yet.\n\nThe pin map hasn't changed. I also updated the main README to match the firmware.\n\nQA: pass (full report under QA in the Crew panel)",
+   "crew": {
+    "lead_calls": [
+     {
+      "id": "tc-d67690f6",
+      "name": "read_file",
+      "args": {
+       "path": "hardware/circuit.md"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-2866aea6",
+      "name": "list_files",
+      "args": {
+       "path": "firmware"
+      },
+      "done": true
+     },
+     {
+      "id": "tc-c3b664a9",
+      "name": "list_files",
+      "args": {
+       "path": "."
+      },
+      "done": true
+     }
+    ],
+    "assignments": [
+     {
+      "id": "as-84832c6f5c",
+      "role": "Firmware",
+      "task": "Write the complete first firmware for the Toy Synth in `firmware/`, which is currently empty. The user asked: \"generate the firmware\". Propose complete, compilable files, not a skeleton.\n\nREAD FIRST: `hardware/circuit.md` (only pin map; follow it exactly, especially sections 1-6 and 9), `AGENTS.md`, `GLOSSARY.md`, `README.md`.\n\nCONTEXT: synthesizer for a 5-year-old. ESP32-C3 Super Mini (single core, no FPU, so avoid floats in the audio path), USB power, LM386M amplifier, 8 ohm speaker. Hardware is unbuilt and untested. The user appears to be a hobbyist and has not named a toolchain: assume PlatformIO with the Arduino framework, pin the platform version so the LEDC/timer/ADC APIs match the code, and state that as an Assumption. Enable USB CDC serial, because GPIO20/21 are the matrix ROW pins: never use UART0 on them.\n\nREQUIREMENTS\n1. Audio: PWM on GPIO2, about 78 kHz, 10 bit. Sample generation must not drop out because of matrix, LED, ADC or serial work. Choose a sound mechanism (e.g. timer ISR or DMA-driven) and check its CPU budget with 8 voices. Startup: output constantly high, fade to 50% over about 200 ms, then sound at a low level.\n2. Eight notes, C major, C to high C (choose an octave suited to a 50 mm speaker and the roughly 5 kHz filter). Polyphonic, with attack/release envelopes that avoid clicks, prompt response, and headroom so chords neither wrap nor clip harshly.\n3. Knobs: GPIO0 volume, GPIO1 waveform, GPIO3 filter, GPIO4 vibrato or echo. Smooth readings, hysteresis on waveform selection, per-knob calibration (min/max), direction and taper settings. Decide how the fourth knob works (for example centre off, one side vibrato, other side echo), check RAM for echo, and document it. Filter must be stable at all settings.\n4. Matrix and LEDs: exact drive sequence from circuit.md section 3, including discharge, settling times, pins switched to inputs before a ROW is driven, and debounce. Implement the section 2 ambiguity rule: with two or more COLs having both notes active, keep notes already sounding, ignore new ones until it clears; released notes must still stop. Provide a compile-time option for the 1N4148 diode upgrade, default off. Never drive conflicting outputs. LEDs light with their notes, plus a gentle idle animation with no fast flashing.\n5. Safety: firmware maximum volume limit, start at a low level and ramp up to the volume knob position, Wi-Fi and Bluetooth off, watchdog/fault behaviour that does not leave loud sound playing. No battery, no encoder.\n6. Bring-up test mode supporting the relevant section 9 checks over USB serial: print raw and scaled knob values, button states and ambiguity, individual and all LEDs, and a full-scale square wave at maximum volume for the loudness measurement. It must not be reachable by the child during normal play. The toy must work normally with no serial monitor connected.\n7. A short `firmware/README.md`: build and flash steps, knob calibration, test commands, settings, and the UNTESTED status. Keep pins and tunable values in one config header with units.\n\nUpdate the root `README.md` only where the firmware status or behaviour needs it. Do not change the pin map; if you find a conflict in the circuit, report it rather than working around it silently. Use glossary terms and metric units.\n\nREPORT BACK: files proposed, how each knob behaves, framework and version, CPU/RAM estimates, Assumptions, anything not verified (state clearly whether the code was compiled), and any circuit problems found.",
+      "attachments": [],
+      "status": "done",
+      "answer": "The first complete firmware is staged for your approval, but I haven't compiled it or run it on hardware. Memory, processor and delay figures below are estimates.\n\n## Files proposed\nAll are in `firmware/`, except the root `README.md`:\n\n- **Setup:** `platformio.ini`, `.gitignore`\n- **Settings:** `include/config.h` holds all pins and tunable values, with units\n- **Sound:** `audio.*`, `pwm_out.*`\n- **Note buttons and LEDs:** `matrix.*`, `note_logic.h`, `lights.*`\n- **Knobs:** `knobs.*`\n- **Bring-up:** `test_mode.*`\n- **Main program:** `main.cpp`\n- **Optional computer test:** `test/test_note_logic/test_main.cpp` checks the note button rules\n- **Documentation:** `firmware/README.md`, plus the firmware status and behaviour in the root `README.md`\n\nThe pin map is unchanged.\n\n## Knobs\n\n| Knob | Left to right |\n| --- | --- |\n| Volume | Silent to the firmware limit (60% of full scale) |\n| Waveform | Sine, triangle, square, sawtooth |\n| Filter | Soft to bright, 600 Hz to 7 kHz |\n| Vibrato or echo | Left: vibrato. Center: off. Right: echo |\n\n## Behaviour\n- **Notes:** C5 to C6. From button press to sound should take about 10 to 15 ms, plus a 6 ms attack.\n- **Startup:** the output fades to 50% over 0.2 s, then the volume rises from a low level over 2 s.\n- **Stuck button:** a note held for 30 s fades out.\n- **Faults:** if the sound task stops, the output holds steady, which is silent. The watchdog restarts the board after 3 s.\n- **Two builds:** `bringup` adds the USB test commands. `toy` leaves them out, so flash `toy` before giving it to the child.\n\n## Framework and load\n- **Framework:** PlatformIO with `espressif32@6.10.0`, which should provide Arduino-ESP32 2.0.17.\n- **Sound method:** a timer interrupt plays 19,531 samples per second from a 6.6 ms buffer. PWM is 78.125 kHz, 10 bit.\n- **Processor:** roughly 10 to 20% with 8 notes.\n- **RAM:** about 20 kB for sound, including 12 kB for the 300 ms echo, plus the framework's own use.\n\n## Assumptions\n- You use PlatformIO, and the board runs at 160 MHz with an 80 MHz peripheral clock.\n- All pots are linear and have their nominal values until you calibrate them.\n- The 1N4148 diodes are not fitted.\n\n## Circuit findings\n1. **Some releases can't be detected without the diodes.** If C, D, E and F are all held and one is released, it still reads as pressed. Its note continues until another of those buttons is released, or until the 30 s limit. This means \"released notes must still stop\" can't be fully met.\n2. **Some chords stay silent without the diodes.** If C, D and E are pressed at the same moment, none of them sounds until the combination clears. A 5-year-old pressing with a flat hand will probably do this often, so I recommend fitting the eight diodes and setting `HAS_NOTE_DIODES` to 1.\n3. **The discharge step is longer than specified.** It lasts about 51 \u00b5s instead of \"a few microseconds\", because the matrix moves one step per sound sample. I expect no harm from this.\n\n## Still to check\n- **Compile both builds first.** The direct PWM register calls in `pwm_out.c` are the likeliest to need a fix.\n- **Sound timing:** reading the Knobs can briefly delay the sound interrupt and cause a faint buzz. The `stats` test command measures this.\n- **Loudness:** 60% is a starting value, not a proven safe level. The section 9 loudness check must pass before the child uses the toy.",
+      "calls": [
+       {
+        "id": "tc-28c112ed",
+        "name": "read_file",
+        "args": {
+         "path": "hardware/circuit.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-2bac970a",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-6dd57e51",
+        "name": "list_files",
+        "args": {
+         "path": "firmware"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-37ebbfd1",
+        "name": "read_file",
+        "args": {
+         "path": "README.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-ff48140a",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/platformio.ini",
+         "content": "; Toy Synth firmware. See README.md in this folder.\n;\n;   pio run -e toy -t upload       normal firmware, no test commands\n;   pio run -e bringup -t upload   the same toy plus USB serial test commands\n;   pio test -e native             optional: note button logic tests on a computer\n\n[platformio]\nde\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-0e6b76f9",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/.gitignore",
+         "content": ".pio/\n",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-76bda75f",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/config.h",
+         "content": "// All pins and tunable values. UNTESTED on hardware.\n// Pins must match hardware/circuit.md, section 1.\n#pragma once\n\n#include <stdint.h>\n\n// ---- Build options ---------------------------------------------------------\n\n// 1 = USB serial test commands. Set by the PlatformIO environment.\n#ifndef TES\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-cc650e1b",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/note_logic.h",
+         "content": "// Debounce and ambiguity rule for the note buttons. No hardware access, so it\n// can be tested on a computer.\n//\n// Bit order: 0 = C, 1 = D, 2 = E, 3 = F, 4 = G, 5 = A, 6 = B, 7 = high C.\n// Even bits are on ROW_A, odd bits on ROW_B. Bits 0-1, 2-3, 4-5 and 6-7 share\n// a COL.\n#pragma once\n\n#include\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-96511d18",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/pwm_out.h",
+         "content": "// PWM audio output.\n#pragma once\n\n#include <stdbool.h>\n#include <stdint.h>\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n// Starts PWM at the given duty. A duty of 2^bits means constantly high.\nbool pwmOutBegin(int gpio, uint32_t hz, uint32_t bits, uint32_t duty);\n\n// Sets the duty from the next PWM per\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-8b2aed33",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/pwm_out.c",
+         "content": "// C rather than C++ because it uses ESP-IDF low-level headers.\n#include \"pwm_out.h\"\n\n#include \"driver/ledc.h\"\n#include \"esp_attr.h\"\n#include \"hal/ledc_ll.h\"\n#include \"soc/ledc_struct.h\"\n\n#define PWM_MODE LEDC_LOW_SPEED_MODE\n#define PWM_TIMER LEDC_TIMER_0\n#define PWM_CHANNEL LEDC_CHANNEL_0\n\nbool pwm\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-8a71ad0d",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/matrix.h",
+         "content": "// Note buttons and LEDs on the shared matrix pins (circuit.md, section 3).\n#pragma once\n\n#include <stdint.h>\n\n// Sets all matrix pins to inputs. Call before the sample timer starts.\nvoid matrixBegin();\n\n// Advances the drive sequence by one step. Call only from the sample timer.\nvoid matrixTick();\n\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-4ec7f959",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/matrix.cpp",
+         "content": "#include \"matrix.h\"\n\n#include <Arduino.h>\n\n#include \"config.h\"\n#include \"driver/gpio.h\"\n#include \"note_logic.h\"\n#include \"soc/gpio_reg.h\"\n\nnamespace {\n\nconstexpr uint32_t pinMask(uint8_t pin) { return 1UL << pin; }\n\nconstexpr uint32_t ROW_A = pinMask(PIN_ROW_A);\nconstexpr uint32_t ROW_B = pinMask(PI\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-03def755",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/audio.h",
+         "content": "// Sound engine.\n//\n// The sample timer interrupt plays samples from a short ring buffer and steps\n// the matrix. A high-priority task fills the buffer. If the task ever stops,\n// the output holds still, which is silent.\n#pragma once\n\n#include <stdint.h>\n\n// Fixed-point sound settings. Q15: 32768 = \u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-0d75fcce",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/audio.cpp",
+         "content": "#include \"audio.h\"\n\n#include <Arduino.h>\n#include <math.h>\n\n#include \"config.h\"\n#include \"driver/timer.h\"\n#include \"esp_intr_alloc.h\"\n#include \"esp_task_wdt.h\"\n#include \"matrix.h\"\n#include \"pwm_out.h\"\n\nnamespace {\n\n// ---- Constants derived from config.h ---------------------------------------\n\ncons\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-45296969",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/knobs.h",
+         "content": "// Reads the four Knobs and turns their positions into sound settings.\n#pragma once\n\n#include <stdint.h>\n\n#include \"audio.h\"\n\nconstexpr int KNOB_COUNT = 4;\n\nvoid knobsBegin();\nvoid knobsUpdate(uint32_t nowMs);  // call often from loop()\n\nfloat knobMillivolts(int knob);  // smoothed\nfloat knobPositio\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-3775f289",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/knobs.cpp",
+         "content": "#include \"knobs.h\"\n\n#include <Arduino.h>\n#include <math.h>\n\n#include \"config.h\"\n\nnamespace {\n\nenum { VOLUME, WAVEFORM, FILTER, EFFECT };\n\nfloat smoothMv[KNOB_COUNT];\nSoundSettings settings = {};\nint nextKnob = 0;\nuint32_t lastReadMs = 0;\n\nfloat clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ?\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-9d8a8832",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/lights.h",
+         "content": "// LEDs that follow the notes, plus a slow idle animation.\n#pragma once\n\n#include <stdint.h>\n\nvoid lightsUpdate(uint32_t nowMs);  // call often from loop()\n",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-9803d432",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/test_mode.h",
+         "content": "// Bring-up commands over USB serial. Only in the \"bringup\" build.\n#pragma once\n\n#include <stdint.h>\n\n#if TEST_MODE\nvoid testModeBegin();\nvoid testModeUpdate(uint32_t nowMs);\nbool testModeActive();\n#endif\n",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-118cc883",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/lights.cpp",
+         "content": "#include \"lights.h\"\n\n#include \"audio.h\"\n#include \"config.h\"\n#include \"matrix.h\"\n\nnamespace {\n\nuint8_t brightness[NOTE_COUNT];\nuint32_t lastUpdateMs = 0;\nuint32_t lastNoteMs = 0;\n\n// A wave of light that moves slowly along the notes.\nuint8_t idleBrightness(uint32_t idleMs, int note) {\n  const uint32_\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-2cf7460a",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/test_mode.cpp",
+         "content": "#include \"config.h\"\n\n#if TEST_MODE\n\n#include <Arduino.h>\n#include <stdlib.h>\n#include <string.h>\n\n#include \"audio.h\"\n#include \"knobs.h\"\n#include \"matrix.h\"\n#include \"note_logic.h\"\n#include \"test_mode.h\"\n\nnamespace {\n\nconst char* const NOTE_NAMES[NOTE_COUNT] = {\"C\", \"D\", \"E\", \"F\",\n                   \u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-cf851be0",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/test/test_note_logic/test_main.cpp",
+         "content": "// Runs on a computer: pio test -e native\n#include <unity.h>\n\n#include \"note_logic.h\"\n\nnamespace {\n\nconstexpr uint8_t C = 1, D = 2, E = 4, F_NOTE = 8, G = 16, HIGH_C = 128;\n\nuint8_t run(NoteLogic& logic, uint8_t raw, int frames) {\n  uint8_t active = 0;\n  for (int i = 0; i < frames; i++) {\n    active\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-09713e89",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/README.md",
+         "content": "# Toy Synth firmware\n\n**Status: UNTESTED.** This code has not been compiled or run on hardware. Do not give the toy to the child until every check in `../hardware/circuit.md`, section 9, passes.\n\n## Build and flash\n\n1. Install [VS Code](https://code.visualstudio.com/) and its PlatformIO extension.\n2\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-fc437dbe",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/main.cpp",
+         "content": "// Toy Synth firmware for the ESP32-C3 Super Mini. UNTESTED on hardware.\n// Wi-Fi and Bluetooth are never started.\n#include <Arduino.h>\n\n#include \"audio.h\"\n#include \"config.h\"\n#include \"esp_task_wdt.h\"\n#include \"knobs.h\"\n#include \"lights.h\"\n#include \"test_mode.h\"\n\nvoid setup() {\n  const bool outputR\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-38b62068",
+        "name": "propose_change",
+        "args": {
+         "path": "README.md",
+         "content": "# Toy Synth\n\nA small, sturdy synthesizer for a 5-year-old: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n\nStatus: first circuit design on paper and first firmware written. Nothing here has been built, compiled or tested yet.\n\n## Known requirements\n\n- Controll\u2026",
+         "delete": false
+        },
+        "done": true
+       },
+       {
+        "id": "tc-3305dfa9",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/audio.cpp",
+         "content": "// Sound engine: see audio.h for an overview.\n#include \"audio.h\"\n\n#include <Arduino.h>\n#include <math.h>\n\n#include \"config.h\"\n#include \"driver/timer.h\"\n#include \"esp_intr_alloc.h\"\n#include \"esp_task_wdt.h\"\n#include \"matrix.h\"\n#include \"pwm_out.h\"\n\nnamespace {\n\n// ---- Constants derived from config.h\u2026",
+         "delete": false
+        },
+        "done": false
+       },
+       {
+        "id": "tc-6682d0ae",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/knobs.h",
+         "content": "// Reads the four Knobs and turns their positions into sound settings.\n#pragma once\n\n#include <stdint.h>\n\n#include \"audio.h\"\n\nconstexpr int KNOB_COUNT = 4;\n\nvoid knobsBegin();\nvoid knobsUpdate(uint32_t nowMs);  // call often from loop()\n\nfloat knobMillivolts(int knob);  // smoothed\nfloat knobPositio\u2026",
+         "delete": false
+        },
+        "done": false
+       },
+       {
+        "id": "tc-b43dc576",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/src/knobs.cpp",
+         "content": "#include \"knobs.h\"\n\n#include <Arduino.h>\n#include <math.h>\n\n#include \"config.h\"\n\nnamespace {\n\nenum { VOLUME, WAVEFORM, FILTER, EFFECT };  // order of KNOBS in config.h\n\nfloat smoothMv[KNOB_COUNT];\nSoundSettings settings = {};\nint nextKnob = 0;\nuint32_t lastReadMs = 0;\n\nfloat clamp01(float x) { retur\u2026",
+         "delete": false
+        },
+        "done": false
+       },
+       {
+        "id": "tc-413817e7",
+        "name": "propose_change",
+        "args": {
+         "path": "firmware/include/test_mode.h",
+         "content": "// Bring-up commands over USB serial. Only in the \"bringup\" build.\n#pragma once\n\n#include <stdint.h>\n\n#if TEST_MODE\nvoid testModeBegin();\nvoid testModeUpdate(uint32_t nowMs);\nbool testModeActive();\n#endif\n",
+         "delete": false
+        },
+        "done": false
+       }
+      ]
+     },
+     {
+      "id": "as-d983cfce99",
+      "role": "QA",
+      "task": "Review the Change Set the Crew has just proposed. Staged files: [{\"path\": \"README.md\", \"action\": \"change\"}, {\"path\": \"firmware/.gitignore\", \"action\": \"add\"}, {\"path\": \"firmware/README.md\", \"action\": \"add\"}, {\"path\": \"firmware/include/audio.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/config.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/knobs.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/lights.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/matrix.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/note_logic.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/pwm_out.h\", \"action\": \"add\"}, {\"path\": \"firmware/include/test_mode.h\", \"action\": \"add\"}, {\"path\": \"firmware/platformio.ini\", \"action\": \"add\"}, {\"path\": \"firmware/src/audio.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/src/knobs.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/src/lights.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/src/main.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/src/matrix.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/src/pwm_out.c\", \"action\": \"add\"}, {\"path\": \"firmware/src/test_mode.cpp\", \"action\": \"add\"}, {\"path\": \"firmware/test/test_note_logic/test_main.cpp\", \"action\": \"add\"}]. Read the current Project files as needed; the proposed diffs are:\n\nREADME.md (change):\n--- a/README.md\n+++ b/README.md\n@@ -2,7 +2,7 @@\n \n A small, sturdy synthesizer for a 5-year-old: press buttons to play notes, turn knobs to change the sound, and watch the LEDs react.\n \n-Status: first circuit design on paper. Nothing here has been built or tested yet.\n+Status: first circuit design on paper and first firmware written. Nothing here has been built, compiled or tested yet.\n \n ## Known requirements\n \n@@ -15,15 +15,15 @@\n \n ## Proposed design\n \n-The pin map, wiring, component values and power budget are in `hardware/circuit.md`.\n+The pin map, wiring, component values and power budget are in `hardware/circuit.md`. Build steps, test commands and settings are in `firmware/README.md`.\n \n | Function | Proposal |\n | --- | --- |\n-| Notes | 8 note buttons, C major scale |\n-| Knobs | 4 potentiometers: volume, waveform, filter, and vibrato or echo |\n+| Notes | 8 note buttons, C major scale, C5 to C6 |\n+| Knobs | 4 potentiometers: volume, waveform, filter, and one for vibrato (left), off (center) or echo (right) |\n | Encoder | None in this version |\n | Audio | PWM from one pin, RC filter, LM386M amplifier chip, one speaker |\n-| Lights | One plain LED per note button |\n+| Lights | One plain LED per note button, with a slow idle animation |\n \n ## Design notes\n \n@@ -46,6 +46,7 @@\n \n ## Open points\n \n+- Compile the firmware and run the bring-up checks in `hardware/circuit.md`, section 9\n - Check the board pinout, LM386M marking and component values against the real parts\n - Button sizes and mounting\n - Loudness, to be measured at the child's listening distance before use\n\n\nfirmware/.gitignore (add):\n--- /dev/null\n+++ b/firmware/.gitignore\n@@ -0,0 +1 @@\n+.pio/\n\n\nfirmware/README.md (add):\n--- /dev/null\n+++ b/firmware/README.md\n@@ -0,0 +1,94 @@\n+# Toy Synth firmware\n+\n+**Status: UNTESTED.** This code has not been compiled or run on hardware. Do not give the toy to the child until every check in `../hardware/circuit.md`, section 9, passes.\n+\n+## Build and flash\n+\n+1. Install [VS Code](https://code.visualstudio.com/) and its PlatformIO extension.\n+2. Open this `firmware` folder in VS Code.\n+3. Connect the ESP32-C3 Super Mini with a USB data cable.\n+4. In the PlatformIO panel, choose an environment, then **Upload**.\n+\n+| Environment | Use | Command line |\n+| --- | --- | --- |\n+| `bringup` | Building and testing: the toy plus test commands | `pio run -e bringup -t upload` |\n+| `toy` | The child's toy: no test commands | `pio run -e toy -t upload` |\n+\n+If uploading fails, hold BOOT, press and release RESET, release BOOT, and upload again. Press RESET afterwards.\n+\n+The platform version is pinned in `platformio.ini`. Newer versions need code changes.\n+\n+## Knobs\n+\n+| Knob | Left to right |\n+| --- | --- |\n+| Volume | Silent to the firmware limit |\n+| Waveform | Sine, triangle, square, sawtooth |\n+| Filter | Soft to bright (600 Hz to 7 kHz) |\n+| Vibrato or echo | Left: more vibrato. Center: off. Right: more echo |\n+\n+At startup the toy is silent for about 0.2 s. The volume then rises from a low level to the Knob position over 2 s.\n+\n+## Note buttons\n+\n+- The notes are C5 to C6 (523 to 1047 Hz).\n+- With two or more COLs reading both notes, new notes are ignored until this clears. Notes already sounding continue.\n+- During such a combination, a released note can still read as pressed. It then stops when the combination clears. Only the diode upgrade avoids this.\n+- A note held for 30 s fades out, in case a button sticks. Release it to play it again.\n+\n+## Test commands\n+\n+Flash `bringup`, open the PlatformIO serial monitor, type `test` and press Enter. The monitor may not show what you type. In test mode the note buttons make no sound.\n+\n+| Command | Action | Section 9 check |\n+| --- | --- | --- |\n+| `knobs` | Print mV and position twice per second, on/off | 3 |\n+| `buttons` | Print raw and accepted notes and `AMBIGUOUS`, on/off | 4, 5 |\n+| `led 1` to `led 8` | Light one LED | 5 |\n+| `leds`, `ledoff` | All LEDs on or off | 5 |\n+| `loud 1` to `loud 8` | **Loud:** full-scale square wave, stops after 5 min | 10 |\n+| `limit 1` to `limit 8` | Square wave at the firmware volume limit, stops after 5 min | 10, extra |\n+| `maxload` | **Loud:** all LEDs and a full-scale square wave, stops after 35 min | 9, 11 |\n+| `stop` | Stop the sound, leaving a steady 50 % output | 7 |\n+| `stats` | Audio timing, free memory and last reset reason, then reset the counters | |\n+| `help`, `exit` | List commands, return to normal play | |\n+\n+Keep your ears away from the speaker before using `loud` or `maxload`. They ignore the volume Knob and the firmware limit, so they show the loudest sound the hardware can receive. Use `loud` for the pass or fail decision.\n+\n+**When testing is finished, flash `toy`.** It contains no test commands.\n+\n+### Audio timing check\n+\n+Play chords and turn the Knobs for a minute, then run `test` and `stats`. Underruns must be 0. A few late ticks may be harmless, but if you hear a faint buzz, note the numbers. Reading the Knobs briefly delays the audio interrupt and is the first suspect.\n+\n+## Calibrate the Knobs\n+\n+1. In test mode, run `knobs`.\n+2. Turn each Knob fully both ways and note the lowest and highest mV.\n+3. In `include/config.h`, set `minMv` about 20 mV above the lowest and `maxMv` about 20 mV below the highest.\n+4. If a Knob works backwards, set `reversed` to `true`.\n+5. At half a turn the position should be about 50 %. If it is near 15 %, set the taper to `Taper::Log`. If it is near 85 %, use `Taper::ReverseLog`.\n+6. Flash again and check that each Knob reaches 0 % and 100 %.\n+\n+## Settings\n+\n+All pins and settings are in `include/config.h`, with units. The most useful are:\n+\n+| Setting | Meaning |\n+| --- | --- |\n+| `MAX_VOLUME` | Firmware loudness limit. Raise it only after the loudness check passes |\n+| `NOTE_HZ` | Notes |\n+| `ATTACK_MS`, `RELEASE_MS` | How notes start and stop |\n+| `ECHO_MS`, `VIBRATO_MAX_DEPTH` | Effects |\n+| `LED_IDLE_PEAK`, `IDLE_AFTER_MS` | Idle animation |\n+| `HAS_NOTE_DIODES` | Set to 1 only after fitting all eight diodes |\n+\n+Pins must match `../hardware/circuit.md`.\n+\n+## How it works\n+\n+- A timer interrupt runs 19,531 times per second. It outputs one sample and advances the matrix by one step of 51.2 microseconds.\n+- A high-priority task prepares sound 64 samples at a time, about 7 ms ahead. Knobs, LED animation and serial run at low priority.\n+- If the sound task stops, the output holds still, which is silent. The watchdog restarts the board after 3 s.\n+\n+`pio test -e native` tests the note button logic on a computer. It is optional and needs a C++ compiler there.\n\n\nfirmware/include/audio.h (add):\n--- /dev/null\n+++ b/firmware/include/audio.h\n@@ -0,0 +1,43 @@\n+// Sound engine.\n+//\n+// The sample timer interrupt plays samples from a short ring buffer and steps\n+// the matrix. A high-priority task fills the buffer. If the task ever stops,\n+// the output holds still, which is silent.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+// Fixed-point sound settings. Q15: 32768 = 1.0. Q12: 4096 = 1.0.\n+struct SoundSettings {\n+  int32_t volumeQ15;\n+  int32_t wave;  // 0 to WAVE_COUNT - 1\n+  int32_t filterQ12;\n+  int32_t vibratoQ15;\n+  int32_t echoMixQ15;\n+  int32_t echoFeedbackQ15;\n+};\n+\n+struct AudioStats {\n+  uint32_t underruns;        // samples missing from the ring buffer\n+  uint32_t lateTicks;        // sample timer gaps above 1.5 periods\n+  uint32_t maxGapCycles;     // nominal: 8192 at 160 MHz\n+  uint32_t maxIsrCycles;     // excludes interrupt entry and exit\n+  uint32_t maxRenderCycles;  // per block, includes interrupts\n+};\n+\n+// Holds the output constantly high. Call first in setup().\n+bool audioHoldHigh();\n+\n+// Starts the timer, the matrix, the fade to 50 % and then the sound.\n+bool audioBegin();\n+\n+void audioSet(const SoundSettings& settings);\n+\n+uint8_t audioSoundingNotes();  // notes whose button is held and sounding\n+\n+#if TEST_MODE\n+AudioStats audioTakeStats();  // also resets them\n+void audioMuteNotes(bool mute);\n+// Square wave that bypasses the volume Knob. level: 0 to 1 of full-scale PWM.\n+void audioTestSquare(uint8_t note, float level);\n+#endif\n\n\nfirmware/include/config.h (add):\n--- /dev/null\n+++ b/firmware/include/config.h\n@@ -0,0 +1,146 @@\n+// All pins and tunable values. UNTESTED on hardware.\n+// Pins must match hardware/circuit.md, section 1.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+// ---- Build options ---------------------------------------------------------\n+\n+// 1 = USB serial test commands. Set by the PlatformIO environment.\n+#ifndef TEST_MODE\n+#define TEST_MODE 0\n+#endif\n+\n+// Set to 1 only after fitting all eight 1N4148 diodes (circuit.md, section 2).\n+#ifndef HAS_NOTE_DIODES\n+#define HAS_NOTE_DIODES 0\n+#endif\n+\n+// ---- Pins ------------------------------------------------------------------\n+\n+constexpr uint8_t PIN_POT_VOL = 0;\n+constexpr uint8_t PIN_POT_WAVE = 1;\n+constexpr uint8_t PIN_AUDIO = 2;  // strapping pin, pulled high by R1\n+constexpr uint8_t PIN_POT_FILT = 3;\n+constexpr uint8_t PIN_POT_FX = 4;\n+constexpr uint8_t PIN_COL[4] = {5, 6, 7, 10};\n+constexpr uint8_t PIN_LED_SEL = 8;  // strapping pin\n+// GPIO9 is the BOOT button: never use it.\n+constexpr uint8_t PIN_ROW_A = 20;\n+constexpr uint8_t PIN_ROW_B = 21;\n+\n+// ---- Knobs -----------------------------------------------------------------\n+\n+enum class Taper : uint8_t {\n+  Linear,     // usually marked B\n+  Log,        // usually marked A\n+  ReverseLog  // usually marked C\n+};\n+\n+struct KnobConfig {\n+  const char* name;\n+  uint8_t pin;\n+  uint16_t minMv;  // mV at one end, plus a small margin\n+  uint16_t maxMv;  // mV at the other end, minus a small margin\n+  bool reversed;   // true if the Knob works backwards\n+  Taper taper;\n+};\n+\n+// Defaults come from the nominal resistor values. Calibrate: see README.md.\n+constexpr KnobConfig KNOBS[4] = {\n+    {\"volume\", PIN_POT_VOL, 40, 2360, false, Taper::Linear},\n+    {\"waveform\", PIN_POT_WAVE, 40, 2330, false, Taper::Linear},\n+    {\"filter\", PIN_POT_FILT, 40, 2330, false, Taper::Linear},\n+    {\"effect\", PIN_POT_FX, 40, 2380, false, Taper::Linear},\n+};\n+\n+constexpr uint32_t KNOB_READ_INTERVAL_MS = 4;  // one Knob per interval\n+constexpr float KNOB_SMOOTHING = 0.25f;        // 0 to 1, lower = smoother\n+constexpr float LOG_POT_MIDPOINT = 0.15f;      // log pot output at half a turn\n+constexpr float WAVE_HYSTERESIS = 0.03f;       // fraction of the full turn\n+constexpr float FX_CENTER_ZONE = 0.08f;        // off zone each side of center\n+\n+// ---- Audio timing ----------------------------------------------------------\n+\n+constexpr uint32_t PWM_HZ = 78125;  // 80 MHz / 1024\n+constexpr uint32_t PWM_BITS = 10;\n+constexpr int32_t PWM_MID = 512;       // 50 %\n+constexpr int32_t PWM_FULL_ON = 1024;  // constantly high\n+\n+// 40 MHz / 2048: exactly one sample per 4 PWM periods.\n+constexpr uint32_t SAMPLE_TIMER_DIVIDER = 2;\n+constexpr uint32_t SAMPLE_TIMER_TICKS = 2048;\n+constexpr float SAMPLE_RATE_HZ = 19531.25f;\n+\n+constexpr uint32_t BLOCK_SAMPLES = 64;  // 3.3 ms\n+constexpr uint32_t RING_SAMPLES = 128;  // 6.6 ms, must be a power of two\n+\n+constexpr uint32_t msToSamples(uint32_t ms) {\n+  return static_cast<uint32_t>(ms * SAMPLE_RATE_HZ / 1000.0f);\n+}\n+\n+// ---- Sound -----------------------------------------------------------------\n+\n+constexpr int NOTE_COUNT = 8;\n+\n+// C5 to C6 suits a 50 mm speaker and the roughly 5 kHz filter.\n+// Order: C, D, E, F, G, A, B, high C.\n+constexpr float NOTE_HZ[NOTE_COUNT] = {523.25f, 587.33f, 659.26f, 698.46f,\n+                                       783.99f, 880.00f, 987.77f, 1046.50f};\n+constexpr int MAX_HARMONIC = 8;  // of each waveform\n+static_assert(NOTE_HZ[NOTE_COUNT - 1] * MAX_HARMONIC * 1.05f <\n+                  SAMPLE_RATE_HZ / 2,\n+              \"Highest note would alias: lower it or MAX_HARMONIC\");\n+\n+constexpr int WAVE_COUNT = 4;  // sine, triangle, square, sawtooth\n+// Peak level, 0 to 1. Richer waves sound louder, so they are turned down.\n+constexpr float WAVE_LEVEL[WAVE_COUNT] = {1.0f, 1.0f, 0.6f, 0.7f};\n+\n+constexpr float VOICE_GAIN = 0.40f;  // one note, as a fraction of full scale\n+constexpr uint32_t ATTACK_MS = 6;\n+constexpr uint32_t RELEASE_MS = 150;\n+constexpr uint32_t MAX_NOTE_HOLD_MS = 30000;  // then a stuck note fades out\n+\n+constexpr float FILTER_MIN_HZ = 600.0f;\n+constexpr float FILTER_MAX_HZ = 7000.0f;\n+\n+constexpr float VIBRATO_HZ = 5.5f;\n+constexpr float VIBRATO_MAX_DEPTH = 0.02f;  // 0.02 = about 35 cents each way\n+\n+constexpr uint32_t ECHO_MS = 300;        // uses about 39 bytes of RAM per ms\n+constexpr float ECHO_MAX_MIX = 0.60f;    // level of the first repeat\n+constexpr float ECHO_MAX_FEEDBACK = 0.50f;  // must stay below 1\n+static_assert(ECHO_MAX_FEEDBACK < 0.9f, \"Echo would not die away\");\n+\n+// ---- Safety ----------------------------------------------------------------\n+\n+// Loudest output in normal play, as a fraction of full-scale PWM.\n+// Raise it only after the loudness check in circuit.md, section 9, passes.\n+constexpr float MAX_VOLUME = 0.60f;\n+constexpr float START_VOLUME = 0.03f;\n+static_assert(MAX_VOLUME <= 1.0f && START_VOLUME <= MAX_VOLUME,\n+              \"Check the volume limits\");\n+\n+constexpr uint32_t BIAS_FADE_MS = 200;     // constantly high to 50 %\n+constexpr uint32_t VOLUME_RAMP_MS = 2000;  // START_VOLUME to the Knob position\n+constexpr uint32_t WATCHDOG_S = 3;\n+\n+// ---- Matrix and LEDs -------------------------------------------------------\n+\n+// The matrix advances once per audio sample (51.2 us):\n+// 18 + 18 LED ticks and 4 reading ticks = 40 ticks = 2.05 ms per frame.\n+constexpr uint8_t LED_BANK_TICKS = 18;\n+constexpr uint8_t PRESS_FRAMES = 2;    // about 4 ms\n+constexpr uint8_t RELEASE_FRAMES = 6;  // about 12 ms\n+\n+constexpr uint8_t LED_FULL = LED_BANK_TICKS * 4;  // brightness range: 0 to 72\n+constexpr uint8_t LED_IDLE_PEAK = 24;\n+constexpr uint32_t LED_UPDATE_MS = 20;\n+constexpr uint8_t LED_FADE_STEP = 6;  // per update: about 240 ms from full\n+constexpr uint32_t IDLE_AFTER_MS = 8000;\n+constexpr uint32_t IDLE_PERIOD_MS = 8000;  // one slow wave\n+\n+// ---- Test mode -------------------------------------------------------------\n+\n+constexpr uint32_t TEST_LOUD_TIMEOUT_MS = 5UL * 60UL * 1000UL;\n+constexpr uint32_t TEST_MAXLOAD_TIMEOUT_MS = 35UL * 60UL * 1000UL;\n\n\nfirmware/include/knobs.h (add):\n--- /dev/null\n+++ b/firmware/include/knobs.h\n@@ -0,0 +1,15 @@\n+// Reads the four Knobs and turns their positions into sound settings.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+#include \"audio.h\"\n+\n+constexpr int KNOB_COUNT = 4;\n+\n+void knobsBegin();\n+void knobsUpdate(uint32_t nowMs);  // call often from loop()\n+\n+float knobMillivolts(int knob);  // smoothed\n+float knobPosition(int knob);    // calibrated: 0 to 1, clockwise\n+const SoundSettings& knobSettings();\n\n\nfirmware/include/lights.h (add):\n--- /dev/null\n+++ b/firmware/include/lights.h\n@@ -0,0 +1,6 @@\n+// LEDs that follow the notes, plus a slow idle animation.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+void lightsUpdate(uint32_t nowMs);  // call often from loop()\n\n\nfirmware/include/matrix.h (add):\n--- /dev/null\n+++ b/firmware/include/matrix.h\n@@ -0,0 +1,16 @@\n+// Note buttons and LEDs on the shared matrix pins (circuit.md, section 3).\n+#pragma once\n+\n+#include <stdint.h>\n+\n+// Sets all matrix pins to inputs. Call before the sample timer starts.\n+void matrixBegin();\n+\n+// Advances the drive sequence by one step. Call only from the sample timer.\n+void matrixTick();\n+\n+uint8_t matrixRawNotes();     // last reading, not debounced\n+uint8_t matrixActiveNotes();  // debounced, ambiguity rule applied\n+\n+// brightness: 0 to LED_FULL.\n+void matrixSetLed(uint8_t note, uint8_t brightness);\n\n\nfirmware/include/note_logic.h (add):\n--- /dev/null\n+++ b/firmware/include/note_logic.h\n@@ -0,0 +1,59 @@\n+// Debounce and ambiguity rule for the note buttons. No hardware access, so it\n+// can be tested on a computer.\n+//\n+// Bit order: 0 = C, 1 = D, 2 = E, 3 = F, 4 = G, 5 = A, 6 = B, 7 = high C.\n+// Even bits are on ROW_A, odd bits on ROW_B. Bits 0-1, 2-3, 4-5 and 6-7 share\n+// a COL.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+// True if two or more COLs read both of their notes (circuit.md, section 2).\n+inline bool isAmbiguous(uint8_t raw) {\n+  const uint8_t fullCols = raw & (raw >> 1) & 0x55;\n+  return (fullCols & (fullCols - 1)) != 0;\n+}\n+\n+class NoteLogic {\n+ public:\n+  NoteLogic(uint8_t pressFrames, uint8_t releaseFrames, bool hasDiodes)\n+      : pressFrames_(pressFrames),\n+        releaseFrames_(releaseFrames),\n+        hasDiodes_(hasDiodes) {}\n+\n+  // Call once per matrix frame. Returns the accepted notes.\n+  uint8_t update(uint8_t raw) {\n+    // Judged on the undebounced reading, so that a false note seen for one\n+    // frame while a button closes is never accepted.\n+    const bool blockNew = !hasDiodes_ && isAmbiguous(raw);\n+\n+    for (uint8_t n = 0; n < 8; n++) {\n+      const uint8_t bit = static_cast<uint8_t>(1u << n);\n+      const bool down = (raw & bit) != 0;\n+\n+      if (active_ & bit) {\n+        if (down) {\n+          count_[n] = 0;\n+        } else if (++count_[n] >= releaseFrames_) {\n+          active_ = static_cast<uint8_t>(active_ & ~bit);\n+          count_[n] = 0;\n+        }\n+      } else {\n+        if (!down || blockNew) {\n+          count_[n] = 0;\n+        } else if (++count_[n] >= pressFrames_) {\n+          active_ = static_cast<uint8_t>(active_ | bit);\n+          count_[n] = 0;\n+        }\n+      }\n+    }\n+    return active_;\n+  }\n+\n+ private:\n+  const uint8_t pressFrames_;\n+  const uint8_t releaseFrames_;\n+  const bool hasDiodes_;\n+  uint8_t active_ = 0;\n+  uint8_t count_[8] = {0, 0, 0, 0, 0, 0, 0, 0};\n+};\n\n\nfirmware/include/pwm_out.h (add):\n--- /dev/null\n+++ b/firmware/include/pwm_out.h\n@@ -0,0 +1,19 @@\n+// PWM audio output.\n+#pragma once\n+\n+#include <stdbool.h>\n+#include <stdint.h>\n+\n+#ifdef __cplusplus\n+extern \"C\" {\n+#endif\n+\n+// Starts PWM at the given duty. A duty of 2^bits means constantly high.\n+bool pwmOutBegin(int gpio, uint32_t hz, uint32_t bits, uint32_t duty);\n+\n+// Sets the duty from the next PWM period. Safe in an interrupt.\n+void pwmOutWrite(uint32_t duty);\n+\n+#ifdef __cplusplus\n+}\n+#endif\n\n\nfirmware/include/test_mode.h (add):\n--- /dev/null\n+++ b/firmware/include/test_mode.h\n@@ -0,0 +1,10 @@\n+// Bring-up commands over USB serial. Only in the \"bringup\" build.\n+#pragma once\n+\n+#include <stdint.h>\n+\n+#if TEST_MODE\n+void testModeBegin();\n+void testModeUpdate(uint32_t nowMs);\n+bool testModeActive();\n+#endif\n\n\nfirmware/platformio.ini (add):\n--- /dev/null\n+++ b/firmware/platformio.ini\n@@ -0,0 +1,42 @@\n+; Toy Synth firmware. See README.md in this folder.\n+;\n+;   pio run -e toy -t upload       normal firmware, no test commands\n+;   pio run -e bringup -t upload   the same toy plus USB serial test commands\n+;   pio test -e native             optional: note button logic tests on a computer\n+\n+[platformio]\n+default_envs = toy\n+\n+[esp32c3]\n+; Pinned: this release uses Arduino-ESP32 2.0.17 (ESP-IDF 4.4). The timer, LEDC\n+; and watchdog calls differ in Arduino-ESP32 3.x, so do not upgrade casually.\n+platform = espressif32@6.10.0\n+framework = arduino\n+board = esp32-c3-devkitm-1\n+board_build.flash_mode = dio\n+monitor_speed = 115200\n+build_unflags = -Os\n+; Serial must be USB CDC: GPIO20 and GPIO21 (UART0) are the matrix ROW pins.\n+build_flags =\n+    -O2\n+    -Wall\n+    -DARDUINO_USB_MODE=1\n+    -DARDUINO_USB_CDC_ON_BOOT=1\n+    -DCORE_DEBUG_LEVEL=0\n+\n+[env:toy]\n+extends = esp32c3\n+build_flags =\n+    ${esp32c3.build_flags}\n+    -DTEST_MODE=0\n+\n+[env:bringup]\n+extends = esp32c3\n+build_flags =\n+    ${esp32c3.build_flags}\n+    -DTEST_MODE=1\n+\n+[env:native]\n+platform = native\n+test_framework = unity\n+build_flags = -std=gnu++11\n\n\nfirmware/src/audio.cpp (add):\n--- /dev/null\n+++ b/firmware/src/audio.cpp\n@@ -0,0 +1,459 @@\n+// Sound engine: see audio.h for an overview.\n+#include \"audio.h\"\n+\n+#include <Arduino.h>\n+#include <math.h>\n+\n+#include \"config.h\"\n+#include \"driver/timer.h\"\n+#include \"esp_intr_alloc.h\"\n+#include \"esp_task_wdt.h\"\n+#include \"matrix.h\"\n+#include \"pwm_out.h\"\n+\n+namespace {\n+\n+// ---- Constants derived from config.h ---------------------------------------\n+\n+constexpr uint32_t TABLE_BITS = 9;\n+constexpr uint32_t TABLE_SIZE = 1u << TABLE_BITS;\n+constexpr int32_t ENV_MAX = 1 << 24;\n+constexpr int32_t ATTACK_STEP = ENV_MAX / msToSamples(ATTACK_MS);\n+constexpr int32_t RELEASE_STEP = ENV_MAX / msToSamples(RELEASE_MS);\n+constexpr uint32_t MAX_HOLD_BLOCKS =\n+    msToSamples(MAX_NOTE_HOLD_MS) / BLOCK_SAMPLES;\n+constexpr uint32_t ECHO_SAMPLES = msToSamples(ECHO_MS);\n+constexpr int32_t VOICE_GAIN_Q12 = static_cast<int32_t>(VOICE_GAIN * 4096);\n+constexpr int32_t MAX_VOLUME_Q15 = static_cast<int32_t>(MAX_VOLUME * 32767);\n+constexpr int32_t START_VOLUME_Q15 =\n+    static_cast<int32_t>(START_VOLUME * 32767);\n+constexpr int32_t FADE_SAMPLES = msToSamples(BIAS_FADE_MS);\n+constexpr int32_t RAMP_BLOCKS = msToSamples(VOLUME_RAMP_MS) / BLOCK_SAMPLES;\n+constexpr uint32_t LFO_STEP = static_cast<uint32_t>(\n+    VIBRATO_HZ * BLOCK_SAMPLES / SAMPLE_RATE_HZ * 4294967296.0f);\n+\n+static_assert((RING_SAMPLES & (RING_SAMPLES - 1)) == 0,\n+              \"RING_SAMPLES must be a power of two\");\n+static_assert(RING_SAMPLES % BLOCK_SAMPLES == 0,\n+              \"RING_SAMPLES must be a multiple of BLOCK_SAMPLES\");\n+\n+// ---- State -----------------------------------------------------------------\n+\n+struct Voice {\n+  uint32_t phase;\n+  uint32_t step;\n+  int32_t env;  // 0 to ENV_MAX\n+  uint32_t heldBlocks;\n+};\n+\n+int16_t waveTable[WAVE_COUNT][TABLE_SIZE + 1];  // +1 for interpolation\n+int16_t echoLine[ECHO_SAMPLES];                 // stores samples / 4\n+Voice voices[NOTE_COUNT];\n+int32_t mix[BLOCK_SAMPLES];\n+\n+// The interrupt advances readPos, the audio task advances writePos.\n+volatile uint16_t ring[RING_SAMPLES];\n+volatile uint32_t readPos = 0;\n+volatile uint32_t writePos = 0;\n+TaskHandle_t audioTask = nullptr;\n+\n+// Written by loop(), read by the audio task. Each value is one aligned word.\n+volatile int32_t targetVolume = 0;\n+volatile int32_t targetWave = 0;\n+volatile int32_t targetFilter = 2048;\n+volatile int32_t targetVibrato = 0;\n+volatile int32_t targetEchoMix = 0;\n+volatile int32_t targetEchoFeedback = 0;\n+\n+volatile uint8_t soundingNotes = 0;\n+\n+#if TEST_MODE\n+volatile uint32_t statUnderruns = 0;\n+volatile uint32_t statLate = 0;\n+volatile uint32_t statMaxGap = 0;\n+volatile uint32_t statMaxIsr = 0;\n+volatile uint32_t statMaxRender = 0;\n+volatile bool notesMuted = false;\n+volatile uint8_t squareNote = 0;\n+volatile int32_t squareTarget = 0;  // Q15\n+#endif\n+\n+// ---- Helpers ---------------------------------------------------------------\n+\n+inline int32_t lookup(const int16_t* table, uint32_t phase) {\n+  const uint32_t i = phase >> (32 - TABLE_BITS);\n+  const int32_t frac = (phase >> (32 - TABLE_BITS - 15)) & 0x7FFF;\n+  const int32_t a = table[i];\n+  return a + (((table[i + 1] - a) * frac) >> 15);\n+}\n+\n+inline int32_t clampTo(int32_t x, int32_t limit) {\n+  return x > limit ? limit : (x < -limit ? -limit : x);\n+}\n+\n+// y = x - 4/27 x^3: nearly linear for quiet sound, and levels off smoothly at\n+// 1.0 for an input of 1.5 or more. Input and output are Q15.\n+inline int32_t softClip(int32_t x) {\n+  x = clampTo(x, 49152);\n+  const int32_t quarter = x >> 2;\n+  const int32_t square = (quarter * quarter) >> 15;\n+  const int32_t cube = (square * x) >> 15;\n+  return clampTo(x - ((cube * 77672) >> 15), 32767);\n+}\n+\n+inline int32_t approach(int32_t current, int32_t target) {\n+  return current + ((target - current) >> 3);\n+}\n+\n+// Floats are fine here: this runs once, before any sound.\n+void buildTables() {\n+  static float work[TABLE_SIZE];\n+  for (int w = 0; w < WAVE_COUNT; w++) {\n+    float peak = 0.0f;\n+    for (uint32_t i = 0; i < TABLE_SIZE; i++) {\n+      float sum = 0.0f;\n+      for (int k = 1; k <= MAX_HARMONIC; k++) {\n+        const bool odd = (k & 1) != 0;\n+        float level = 0.0f;\n+        if (w == 0) {\n+          level = (k == 1) ? 1.0f : 0.0f;\n+        } else if (w == 1) {\n+          level = odd ? ((k & 2) ? -1.0f : 1.0f) / (k * k) : 0.0f;\n+        } else if (w == 2) {\n+          level = odd ? 1.0f / k : 0.0f;\n+        } else {\n+          level = 1.0f / k;\n+        }\n+        if (level == 0.0f) {\n+          continue;\n+        }\n+        if (w >= 2) {\n+          // Reduces the ripple caused by the limited number of harmonics.\n+          const float x = static_cast<float>(M_PI) * k / (MAX_HARMONIC + 1);\n+          level *= sinf(x) / x;\n+        }\n+        sum += level *\n+               sinf(2.0f * static_cast<float>(M_PI) * k * i / TABLE_SIZE);\n+      }\n+      work[i] = sum;\n+      if (fabsf(sum) > peak) {\n+        peak = fabsf(sum);\n+      }\n+    }\n+    const float scale = 32767.0f * WAVE_LEVEL[w] / peak;\n+    for (uint32_t i = 0; i < TABLE_SIZE; i++) {\n+      waveTable[w][i] = static_cast<int16_t>(lrintf(work[i] * scale));\n+    }\n+    waveTable[w][TABLE_SIZE] = waveTable[w][0];\n+  }\n+}\n+\n+// ---- Rendering (audio task only, no floats) --------------------------------\n+\n+void renderVoices(int32_t vibrato) {\n+  static uint32_t lfoPhase = 0;\n+  static int32_t wave = 0;\n+\n+  const int16_t* oldTable = waveTable[wave];\n+  wave = targetWave;\n+  const int16_t* newTable = waveTable[wave];\n+\n+  lfoPhase += LFO_STEP;\n+  const int32_t bend = (lookup(waveTable[0], lfoPhase) * vibrato) >> 15;\n+\n+  uint8_t buttons = matrixActiveNotes();\n+#if TEST_MODE\n+  if (notesMuted) {\n+    buttons = 0;\n+  }\n+#endif\n+\n+  uint8_t sounding = 0;\n+  for (int n = 0; n < NOTE_COUNT; n++) {\n+    Voice& v = voices[n];\n+    bool gate = (buttons >> n) & 1;\n+    if (!gate) {\n+      v.heldBlocks = 0;\n+    } else if (v.heldBlocks >= MAX_HOLD_BLOCKS) {\n+      gate = false;  // stuck button: silent until it is released\n+    } else {\n+      v.heldBlocks++;\n+    }\n+    if (gate) {\n+      sounding |= static_cast<uint8_t>(1u << n);\n+    }\n+    if (v.env == 0) {\n+      if (!gate) {\n+        continue;\n+      }\n+      v.phase = 0;  // every waveform starts at zero\n+    }\n+\n+    const uint32_t step =\n+        v.step + static_cast<int32_t>((static_cast<int64_t>(v.step) * bend) >>\n+                                      15);\n+    uint32_t phase = v.phase;\n+    int32_t env = v.env;\n+    for (uint32_t i = 0; i < BLOCK_SAMPLES; i++) {\n+      if (gate) {\n+        env += ATTACK_STEP;\n+        if (env > ENV_MAX) env = ENV_MAX;\n+      } else {\n+        env -= RELEASE_STEP;\n+        if (env < 0) env = 0;\n+      }\n+      int32_t s = lookup(newTable, phase);\n+      if (newTable != oldTable) {\n+        // Crossfade over one block so that changing waveform does not click.\n+        const int32_t old = lookup(oldTable, phase);\n+        s = old + ((s - old) * static_cast<int32_t>(i)) /\n+                      static_cast<int32_t>(BLOCK_SAMPLES);\n+      }\n+      const int32_t e = env >> 9;\n+      const int32_t amp = (e * e) >> 15;  // squared: smooth near silence\n+      mix[i] += (s * amp) >> 15;\n+      phase += step;\n+    }\n+    v.phase = phase;\n+    v.env = env;\n+  }\n+  soundingNotes = sounding;\n+}\n+\n+// Volume allowed during startup: silent, then low, then rising to the limit.\n+int32_t startupVolumeLimit(bool fading) {\n+  static int32_t rampBlock = 0;\n+  if (fading) {\n+    return 0;\n+  }\n+  if (rampBlock >= RAMP_BLOCKS) {\n+    return MAX_VOLUME_Q15;\n+  }\n+  rampBlock++;\n+  return START_VOLUME_Q15 +\n+         (MAX_VOLUME_Q15 - START_VOLUME_Q15) * rampBlock / RAMP_BLOCKS;\n+}\n+\n+void renderBlock(volatile uint16_t* out) {\n+  static int32_t volume = 0;\n+  static int32_t filter = 2048;\n+  static int32_t vibrato = 0;\n+  static int32_t echoMix = 0;\n+  static int32_t echoFeedback = 0;\n+  static int32_t low1 = 0;\n+  static int32_t low2 = 0;\n+  static uint32_t echoPos = 0;\n+  static int32_t fadeLeft = FADE_SAMPLES;\n+  static int32_t error = 0;\n+\n+  filter = approach(filter, targetFilter);\n+  vibrato = approach(vibrato, targetVibrato);\n+  echoMix = approach(echoMix, targetEchoMix);\n+  echoFeedback = approach(echoFeedback, targetEchoFeedback);\n+\n+  const int32_t limit = startupVolumeLimit(fadeLeft > 0);\n+  int32_t wanted = targetVolume;\n+  if (wanted > limit) wanted = limit;\n+  if (wanted < 0) wanted = 0;\n+  const int32_t oldVolume = volume;\n+  volume = approach(volume, wanted);\n+  const int32_t volumeChange = volume - oldVolume;\n+\n+  for (uint32_t i = 0; i < BLOCK_SAMPLES; i++) {\n+    mix[i] = 0;\n+  }\n+  renderVoices(vibrato);\n+\n+  for (uint32_t i = 0; i < BLOCK_SAMPLES; i++) {\n+    // Q15 with headroom: 8 notes can reach about 3.2.\n+    const int32_t x = (mix[i] * VOICE_GAIN_Q12) >> 12;\n+\n+    // Two one-pole low-pass filters. A coefficient from 0 to 1 is always\n+    // stable and never boosts the sound.\n+    low1 += ((x - low1) * filter) >> 12;\n+    low2 += ((low1 - low2) * filter) >> 12;\n+\n+    const int32_t delayed = echoLine[echoPos];\n+    echoLine[echoPos] = static_cast<int16_t>(clampTo(\n+        (low2 >> 2) + ((delayed * echoFeedback) >> 15), 32767));\n+    if (++echoPos >= ECHO_SAMPLES) echoPos = 0;\n+\n+    int32_t y = softClip(low2 + ((delayed * echoMix) >> 13));\n+    if (y > -24 && y < 24) y = 0;  // rounding residue: keep silence silent\n+\n+    const int32_t gain =\n+        oldVolume + (volumeChange * static_cast<int32_t>(i + 1)) /\n+                        static_cast<int32_t>(BLOCK_SAMPLES);\n+    int32_t sample = (y * gain) >> 15;\n+\n+#if TEST_MODE\n+    static int32_t squareLevel = 0;\n+    static uint32_t squarePhase = 0;\n+    const int32_t squareGoal = squareTarget;\n+    if (squareLevel != squareGoal) {  // about 0.3 s to full level\n+      squareLevel += clampTo(squareGoal - squareLevel, 5);\n+    }\n+    if (squareLevel != 0 && fadeLeft == 0) {\n+      squarePhase += voices[squareNote].step;\n+      sample = (squarePhase >> 31) ? -squareLevel : squareLevel;\n+    }\n+#endif\n+\n+    // 16 to 10 bits. The rounding error is carried to the next sample.\n+    const int32_t fine = sample + error;\n+    int32_t level = fine >> 6;\n+    error = fine - level * 64;\n+    if (level > 511) level = 511;\n+    if (level < -512) level = -512;\n+\n+    int32_t bias = 0;\n+    if (fadeLeft > 0) {\n+      bias = (PWM_FULL_ON - PWM_MID) * fadeLeft / FADE_SAMPLES;\n+      fadeLeft--;\n+    }\n+    out[i] = static_cast<uint16_t>(PWM_MID + bias + level);\n+  }\n+}\n+\n+void audioTaskMain(void*) {\n+  esp_task_wdt_add(nullptr);\n+  for (;;) {\n+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));\n+    esp_task_wdt_reset();\n+    while (writePos - readPos <= RING_SAMPLES - BLOCK_SAMPLES) {\n+#if TEST_MODE\n+      const uint32_t start = ESP.getCycleCount();\n+#endif\n+      const uint32_t pos = writePos;\n+      renderBlock(&ring[pos & (RING_SAMPLES - 1)]);\n+      writePos = pos + BLOCK_SAMPLES;\n+#if TEST_MODE\n+      const uint32_t used = ESP.getCycleCount() - start;\n+      if (used > statMaxRender) statMaxRender = used;\n+#endif\n+    }\n+  }\n+}\n+\n+// ---- Sample timer interrupt ------------------------------------------------\n+\n+bool IRAM_ATTR onSampleTimer(void*) {\n+#if TEST_MODE\n+  static uint32_t lastStart = 0;\n+  const uint32_t start = ESP.getCycleCount();\n+  if (lastStart != 0) {\n+    const uint32_t gap = start - lastStart;\n+    if (gap > statMaxGap) statMaxGap = gap;\n+    if (gap > 12288) statLate = statLate + 1;\n+  }\n+  lastStart = start;\n+#endif\n+\n+  BaseType_t woken = pdFALSE;\n+  const uint32_t pos = readPos;\n+  if (pos != writePos) {\n+    pwmOutWrite(ring[pos & (RING_SAMPLES - 1)]);\n+    readPos = pos + 1;\n+    if (((pos + 1) & (BLOCK_SAMPLES - 1)) == 0) {\n+      vTaskNotifyGiveFromISR(audioTask, &woken);\n+    }\n+  }\n+#if TEST_MODE\n+  else {\n+    statUnderruns = statUnderruns + 1;\n+  }\n+#endif\n+  // With an empty buffer the last duty is held. A steady level is silent.\n+\n+  matrixTick();\n+\n+#if TEST_MODE\n+  const uint32_t used = ESP.getCycleCount() - start;\n+  if (used > statMaxIsr) statMaxIsr = used;\n+#endif\n+  return woken == pdTRUE;\n+}\n+\n+bool startSampleTimer() {\n+  timer_config_t cfg = {};\n+  cfg.alarm_en = TIMER_ALARM_EN;\n+  cfg.counter_en = TIMER_PAUSE;\n+  cfg.intr_type = TIMER_INTR_LEVEL;\n+  cfg.counter_dir = TIMER_COUNT_UP;\n+  cfg.auto_reload = TIMER_AUTORELOAD_EN;\n+  cfg.divider = SAMPLE_TIMER_DIVIDER;\n+  cfg.clk_src = TIMER_SRC_CLK_APB;\n+\n+  return timer_init(TIMER_GROUP_0, TIMER_0, &cfg) == ESP_OK &&\n+         timer_set_counter_value(TIMER_GROUP_0, TIMER_0, 0) == ESP_OK &&\n+         timer_set_alarm_value(TIMER_GROUP_0, TIMER_0, SAMPLE_TIMER_TICKS) ==\n+             ESP_OK &&\n+         timer_isr_callback_add(TIMER_GROUP_0, TIMER_0, onSampleTimer, nullptr,\n+                                ESP_INTR_FLAG_LEVEL3) == ESP_OK &&\n+         timer_start(TIMER_GROUP_0, TIMER_0) == ESP_OK;\n+}\n+\n+}  // namespace\n+\n+bool audioHoldHigh() {\n+  return pwmOutBegin(PIN_AUDIO, PWM_HZ, PWM_BITS, PWM_FULL_ON);\n+}\n+\n+bool audioBegin() {\n+  buildTables();\n+  for (int n = 0; n < NOTE_COUNT; n++) {\n+    voices[n].step =\n+        static_cast<uint32_t>(NOTE_HZ[n] / SAMPLE_RATE_HZ * 4294967296.0f);\n+  }\n+  for (uint32_t i = 0; i < RING_SAMPLES; i++) {\n+    ring[i] = PWM_FULL_ON;\n+  }\n+  writePos = RING_SAMPLES;\n+\n+  matrixBegin();\n+  if (xTaskCreate(audioTaskMain, \"audio\", 4096, nullptr, 20, &audioTask) !=\n+      pdPASS) {\n+    return false;\n+  }\n+  return startSampleTimer();\n+}\n+\n+void audioSet(const SoundSettings& s) {\n+  targetVolume = s.volumeQ15;\n+  targetWave =\n+      s.wave < 0 ? 0 : (s.wave >= WAVE_COUNT ? WAVE_COUNT - 1 : s.wave);\n+  targetFilter = s.filterQ12;\n+  targetVibrato = s.vibratoQ15;\n+  targetEchoMix = s.echoMixQ15;\n+  targetEchoFeedback = s.echoFeedbackQ15;\n+}\n+\n+uint8_t audioSoundingNotes() { return soundingNotes; }\n+\n+#if TEST_MODE\n+AudioStats audioTakeStats() {\n+  AudioStats s;\n+  s.underruns = statUnderruns;\n+  s.lateTicks = statLate;\n+  s.maxGapCycles = statMaxGap;\n+  s.maxIsrCycles = statMaxIsr;\n+  s.maxRenderCycles = statMaxRender;\n+  statUnderruns = 0;\n+  statLate = 0;\n+  statMaxGap = 0;\n+  statMaxIsr = 0;\n+  statMaxRender = 0;\n+  return s;\n+}\n+\n+void audioMuteNotes(bool mute) { notesMuted = mute; }\n+\n+void audioTestSquare(uint8_t note, float level) {\n+  if (note < NOTE_COUNT) {\n+    squareNote = note;\n+  }\n+  if (level < 0.0f) level = 0.0f;\n+  if (level > 1.0f) level = 1.0f;\n+  squareTarget = static_cast<int32_t>(level * 32767.0f);\n+}\n+#endif\n\n\nfirmware/src/knobs.cpp (add):\n--- /dev/null\n+++ b/firmware/src/knobs.cpp\n@@ -0,0 +1,115 @@\n+#include \"knobs.h\"\n+\n+#include <Arduino.h>\n+#include <math.h>\n+\n+#include \"config.h\"\n+\n+namespace {\n+\n+enum { VOLUME, WAVEFORM, FILTER, EFFECT };  // order of KNOBS in config.h\n+\n+float smoothMv[KNOB_COUNT];\n+SoundSettings settings = {};\n+int nextKnob = 0;\n+uint32_t lastReadMs = 0;\n+\n+float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }\n+\n+// Converts the output of a log pot (0 to 1) to its rotation (0 to 1).\n+float undoLog(float x) {\n+  if (x < LOG_POT_MIDPOINT) {\n+    return 0.5f * x / LOG_POT_MIDPOINT;\n+  }\n+  return 0.5f + 0.5f * (x - LOG_POT_MIDPOINT) / (1.0f - LOG_POT_MIDPOINT);\n+}\n+\n+int32_t toQ15(float x) { return static_cast<int32_t>(x * 32767.0f); }\n+\n+int32_t selectWave(float position, int32_t current) {\n+  const float low =\n+      static_cast<float>(current) / WAVE_COUNT - WAVE_HYSTERESIS;\n+  const float high =\n+      static_cast<float>(current + 1) / WAVE_COUNT + WAVE_HYSTERESIS;\n+  if (position >= low && position <= high) {\n+    return current;\n+  }\n+  const int32_t wave = static_cast<int32_t>(position * WAVE_COUNT);\n+  return wave >= WAVE_COUNT ? WAVE_COUNT - 1 : wave;\n+}\n+\n+void updateSettings() {\n+  const float volume = knobPosition(VOLUME);\n+  settings.volumeQ15 = toQ15(MAX_VOLUME * volume * volume);\n+\n+  settings.wave = selectWave(knobPosition(WAVEFORM), settings.wave);\n+\n+  const float cutoffHz = FILTER_MIN_HZ * powf(FILTER_MAX_HZ / FILTER_MIN_HZ,\n+                                              knobPosition(FILTER));\n+  settings.filterQ12 = static_cast<int32_t>(\n+      4096.0f * (1.0f - expf(-2.0f * static_cast<float>(M_PI) * cutoffHz /\n+                             SAMPLE_RATE_HZ)));\n+\n+  // Center: off. Left: vibrato. Right: echo.\n+  const float side = 2.0f * knobPosition(EFFECT) - 1.0f;\n+  const float deadZone = 2.0f * FX_CENTER_ZONE;\n+  const float amount = clamp01((fabsf(side) - deadZone) / (1.0f - deadZone));\n+  const float vibrato = side < 0.0f ? amount : 0.0f;\n+  const float echo = side > 0.0f ? amount : 0.0f;\n+  settings.vibratoQ15 = toQ15(VIBRATO_MAX_DEPTH * vibrato);\n+  settings.echoMixQ15 = toQ15(ECHO_MAX_MIX * echo);\n+  settings.echoFeedbackQ15 = toQ15(ECHO_MAX_FEEDBACK * echo);\n+\n+  audioSet(settings);\n+}\n+\n+}  // namespace\n+\n+void knobsBegin() {\n+  analogSetAttenuation(ADC_11db);\n+  for (int k = 0; k < KNOB_COUNT; k++) {\n+    uint32_t sum = 0;\n+    for (int i = 0; i < 8; i++) {\n+      sum += analogReadMilliVolts(KNOBS[k].pin);\n+    }\n+    smoothMv[k] = sum / 8.0f;\n+  }\n+  updateSettings();\n+}\n+\n+void knobsUpdate(uint32_t nowMs) {\n+  if (nowMs - lastReadMs < KNOB_READ_INTERVAL_MS) {\n+    return;\n+  }\n+  lastReadMs = nowMs;\n+\n+  const float mv = analogReadMilliVolts(KNOBS[nextKnob].pin);\n+  smoothMv[nextKnob] += (mv - smoothMv[nextKnob]) * KNOB_SMOOTHING;\n+\n+  if (++nextKnob >= KNOB_COUNT) {\n+    nextKnob = 0;\n+    updateSettings();\n+  }\n+}\n+\n+float knobMillivolts(int knob) { return smoothMv[knob]; }\n+\n+float knobPosition(int knob) {\n+  const KnobConfig& cfg = KNOBS[knob];\n+  float x = clamp01((smoothMv[knob] - cfg.minMv) /\n+                    static_cast<float>(cfg.maxMv - cfg.minMv));\n+  if (cfg.reversed) {\n+    x = 1.0f - x;\n+  }\n+  switch (cfg.taper) {\n+    case Taper::Log:\n+      return undoLog(x);\n+    case Taper::ReverseLog:\n+      return 1.0f - undoLog(1.0f - x);\n+    case Taper::Linear:\n+    default:\n+      return x;\n+  }\n+}\n+\n+const SoundSettings& knobSettings() { return settings; }\n\n\nfirmware/src/lights.cpp (add):\n--- /dev/null\n+++ b/firmware/src/lights.cpp\n@@ -0,0 +1,53 @@\n+#include \"lights.h\"\n+\n+#include \"audio.h\"\n+#include \"config.h\"\n+#include \"matrix.h\"\n+\n+namespace {\n+\n+uint8_t brightness[NOTE_COUNT];\n+uint32_t lastUpdateMs = 0;\n+uint32_t lastNoteMs = 0;\n+\n+// A wave of light that moves slowly along the notes.\n+uint8_t idleBrightness(uint32_t idleMs, int note) {\n+  const uint32_t offset = (NOTE_COUNT - note) * IDLE_PERIOD_MS / NOTE_COUNT;\n+  const uint32_t t = (idleMs + offset) % IDLE_PERIOD_MS;\n+  const uint32_t half = IDLE_PERIOD_MS / 2;\n+  const uint32_t rise = (t < half ? t : IDLE_PERIOD_MS - t) * 256 / half;\n+  return static_cast<uint8_t>((rise * rise * LED_IDLE_PEAK) >> 16);\n+}\n+\n+}  // namespace\n+\n+void lightsUpdate(uint32_t nowMs) {\n+  if (nowMs - lastUpdateMs < LED_UPDATE_MS) {\n+    return;\n+  }\n+  lastUpdateMs = nowMs;\n+\n+  const uint8_t notes = audioSoundingNotes();\n+  if (notes != 0) {\n+    lastNoteMs = nowMs;\n+  }\n+  const uint32_t quietMs = nowMs - lastNoteMs;\n+\n+  for (int n = 0; n < NOTE_COUNT; n++) {\n+    uint8_t target = 0;\n+    if ((notes >> n) & 1) {\n+      target = LED_FULL;\n+      brightness[n] = LED_FULL;  // respond at once\n+    } else if (quietMs > IDLE_AFTER_MS) {\n+      target = idleBrightness(quietMs - IDLE_AFTER_MS, n);\n+    }\n+\n+    if (brightness[n] > target) {\n+      const uint8_t drop = brightness[n] - target;\n+      brightness[n] -= drop > LED_FADE_STEP ? LED_FADE_STEP : drop;\n+    } else if (brightness[n] < target) {\n+      brightness[n]++;  // the idle animation always fades in\n+    }\n+    matrixSetLed(n, brightness[n]);\n+  }\n+}\n\n\nfirmware/src/main.cpp (add):\n--- /dev/null\n+++ b/firmware/src/main.cpp\n@@ -0,0 +1,48 @@\n+// Toy Synth firmware for the ESP32-C3 Super Mini. UNTESTED on hardware.\n+// Wi-Fi and Bluetooth are never started.\n+#include <Arduino.h>\n+\n+#include \"audio.h\"\n+#include \"config.h\"\n+#include \"esp_task_wdt.h\"\n+#include \"knobs.h\"\n+#include \"lights.h\"\n+#include \"test_mode.h\"\n+\n+void setup() {\n+  const bool outputReady = audioHoldHigh();  // first: keeps startup quiet\n+\n+  // If loop() or the audio task stops for WATCHDOG_S, restart the board. It\n+  // then starts again at a low level.\n+  esp_task_wdt_init(WATCHDOG_S, true);\n+  esp_task_wdt_add(nullptr);\n+\n+#if TEST_MODE\n+  testModeBegin();\n+#endif\n+\n+  knobsBegin();\n+  if (!outputReady || !audioBegin()) {\n+    // The watchdog restarts the board. Until then the output stays silent.\n+    for (;;) {\n+      delay(100);\n+    }\n+  }\n+}\n+\n+void loop() {\n+  esp_task_wdt_reset();\n+  const uint32_t now = millis();\n+\n+  knobsUpdate(now);\n+#if TEST_MODE\n+  testModeUpdate(now);\n+  if (!testModeActive()) {\n+    lightsUpdate(now);\n+  }\n+#else\n+  lightsUpdate(now);\n+#endif\n+\n+  delay(2);\n+}\n\n\nfirmware/src/matrix.cpp (add):\n--- /dev/null\n+++ b/firmware/src/matrix.cpp\n@@ -0,0 +1,159 @@\n+#include \"matrix.h\"\n+\n+#include <Arduino.h>\n+\n+#include \"config.h\"\n+#include \"driver/gpio.h\"\n+#include \"note_logic.h\"\n+#include \"soc/gpio_reg.h\"\n+\n+namespace {\n+\n+constexpr uint32_t pinMask(uint8_t pin) { return 1UL << pin; }\n+\n+constexpr uint32_t ROW_A = pinMask(PIN_ROW_A);\n+constexpr uint32_t ROW_B = pinMask(PIN_ROW_B);\n+constexpr uint32_t SEL = pinMask(PIN_LED_SEL);\n+constexpr uint32_t COLS = pinMask(PIN_COL[0]) | pinMask(PIN_COL[1]) |\n+                          pinMask(PIN_COL[2]) | pinMask(PIN_COL[3]);\n+\n+// Steps within one frame.\n+constexpr uint8_t T_BANK2 = LED_BANK_TICKS;\n+constexpr uint8_t T_DISCHARGE = 2 * LED_BANK_TICKS;\n+constexpr uint8_t T_DRIVE_A = T_DISCHARGE + 1;\n+constexpr uint8_t T_READ_A = T_DISCHARGE + 2;\n+constexpr uint8_t T_DRIVE_B = T_DISCHARGE + 3;\n+constexpr uint8_t FRAME_TICKS = T_DISCHARGE + 4;  // ROW_B is read at step 0\n+\n+volatile uint8_t ledBrightness[NOTE_COUNT];\n+volatile uint8_t rawNotes = 0;\n+volatile uint8_t activeNotes = 0;\n+\n+// Used only by matrixTick().\n+NoteLogic noteLogic(PRESS_FRAMES, RELEASE_FRAMES, HAS_NOTE_DIODES != 0);\n+uint8_t onTicks[NOTE_COUNT];\n+uint8_t tick = 0;\n+uint8_t frame = 0;\n+uint8_t rowANotes = 0;\n+\n+inline void setHigh(uint32_t mask) { REG_WRITE(GPIO_OUT_W1TS_REG, mask); }\n+inline void setLow(uint32_t mask) { REG_WRITE(GPIO_OUT_W1TC_REG, mask); }\n+inline void drive(uint32_t mask) { REG_WRITE(GPIO_ENABLE_W1TS_REG, mask); }\n+inline void release(uint32_t mask) { REG_WRITE(GPIO_ENABLE_W1TC_REG, mask); }\n+\n+// Returns COL1 to COL4 in bits 0, 2, 4 and 6.\n+inline uint8_t readCols() {\n+  const uint32_t in = REG_READ(GPIO_IN_REG);\n+  uint8_t notes = 0;\n+  for (uint8_t c = 0; c < 4; c++) {\n+    if (in & pinMask(PIN_COL[c])) {\n+      notes |= static_cast<uint8_t>(1u << (2 * c));\n+    }\n+  }\n+  return notes;\n+}\n+\n+// COLs whose LED should be lit now. offset: 0 = C, E, G, B; 1 = the others.\n+inline uint32_t litCols(uint8_t offset, uint8_t elapsed) {\n+  uint32_t mask = 0;\n+  for (uint8_t c = 0; c < 4; c++) {\n+    if (onTicks[2 * c + offset] > elapsed) {\n+      mask |= pinMask(PIN_COL[c]);\n+    }\n+  }\n+  return mask;\n+}\n+\n+// Brightness has 4 sub-steps per tick, spread over 4 frames (122 Hz).\n+inline void prepareLeds() {\n+  static const uint8_t DITHER[4] = {0, 2, 1, 3};\n+  const uint8_t add = DITHER[frame++ & 3];\n+  for (uint8_t n = 0; n < NOTE_COUNT; n++) {\n+    onTicks[n] = static_cast<uint8_t>((ledBrightness[n] + add) >> 2);\n+  }\n+}\n+\n+void configureInput(uint32_t mask, bool pullDown) {\n+  gpio_config_t cfg = {};\n+  cfg.pin_bit_mask = mask;\n+  cfg.mode = GPIO_MODE_INPUT;\n+  cfg.pull_up_en = GPIO_PULLUP_DISABLE;\n+  cfg.pull_down_en = pullDown ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;\n+  cfg.intr_type = GPIO_INTR_DISABLE;\n+  gpio_config(&cfg);\n+}\n+\n+}  // namespace\n+\n+void matrixBegin() {\n+  // gpio_config() also disconnects UART0 from the ROW pins. The COL pull-downs\n+  // stay on: they are far too weak to matter while a COL is driven.\n+  configureInput(ROW_A | ROW_B | SEL, false);\n+  configureInput(COLS, true);\n+  setLow(ROW_A | ROW_B | SEL | COLS);\n+}\n+\n+// In every step, pins are released before any other pin is driven.\n+void IRAM_ATTR matrixTick() {\n+  if (tick == 0) {\n+    // Finish reading ROW_B.\n+    const uint8_t rowBNotes = readCols();\n+    release(ROW_A | ROW_B);\n+    setLow(ROW_A | ROW_B);\n+\n+    const uint8_t raw = static_cast<uint8_t>(rowANotes | (rowBNotes << 1));\n+    rawNotes = raw;\n+    activeNotes = noteLogic.update(raw);\n+\n+    // Start C, E, G, B LEDs: LED_SEL low, COL high = on.\n+    prepareLeds();\n+    setLow(SEL | COLS);\n+    drive(SEL | COLS);\n+  }\n+\n+  if (tick < T_BANK2) {\n+    const uint32_t lit = litCols(0, tick);\n+    setLow(COLS & ~lit);\n+    setHigh(lit);\n+  } else if (tick < T_DISCHARGE) {\n+    if (tick == T_BANK2) {\n+      // Start D, F, A, high C LEDs: LED_SEL high, COL low = on.\n+      release(SEL);\n+      setHigh(COLS | SEL);\n+      drive(SEL);\n+    }\n+    const uint32_t lit = litCols(1, tick - T_BANK2);\n+    setHigh(COLS & ~lit);\n+    setLow(lit);\n+  } else if (tick == T_DISCHARGE) {\n+    release(SEL);\n+    setLow(COLS);\n+  } else if (tick == T_DRIVE_A) {\n+    release(COLS);\n+    setHigh(ROW_A);\n+    drive(ROW_A);\n+  } else if (tick == T_READ_A) {\n+    rowANotes = readCols();\n+    release(ROW_A);\n+    setLow(ROW_A);\n+    drive(COLS);  // still set low: discharge again\n+  } else if (tick == T_DRIVE_B) {\n+    release(COLS);\n+    setHigh(ROW_B);\n+    drive(ROW_B);\n+  }\n+\n+  if (++tick >= FRAME_TICKS) {\n+    tick = 0;\n+  }\n+}\n+\n+uint8_t matrixRawNotes() { return rawNotes; }\n+\n+uint8_t matrixActiveNotes() { return activeNotes; }\n+\n+void matrixSetLed(uint8_t note, uint8_t brightness) {\n+  if (note < NOTE_COUNT) {\n+    ledBrightness[note] = brightness > LED_FULL ? LED_FULL : brightness;\n+  }\n+}\n\n\nfirmware/src/pwm_out.c (add):\n--- /dev/null\n+++ b/firmware/src/pwm_out.c\n@@ -0,0 +1,42 @@\n+// C rather than C++ because it uses ESP-IDF low-level headers.\n+#include \"pwm_out.h\"\n+\n+#include \"driver/ledc.h\"\n+#include \"esp_attr.h\"\n+#include \"hal/ledc_ll.h\"\n+#include \"soc/ledc_struct.h\"\n+\n+#define PWM_MODE LEDC_LOW_SPEED_MODE\n+#define PWM_TIMER LEDC_TIMER_0\n+#define PWM_CHANNEL LEDC_CHANNEL_0\n+\n+bool pwmOutBegin(int gpio, uint32_t hz, uint32_t bits, uint32_t duty) {\n+  const ledc_timer_config_t timer = {\n+      .speed_mode = PWM_MODE,\n+      .duty_resolution = (ledc_timer_bit_t)bits,\n+      .timer_num = PWM_TIMER,\n+      .freq_hz = hz,\n+      .clk_cfg = LEDC_USE_APB_CLK,\n+  };\n+  if (ledc_timer_config(&timer) != ESP_OK) {\n+    return false;\n+  }\n+  const ledc_channel_config_t channel = {\n+      .gpio_num = gpio,\n+      .speed_mode = PWM_MODE,\n+      .channel = PWM_CHANNEL,\n+      .intr_type = LEDC_INTR_DISABLE,\n+      .timer_sel = PWM_TIMER,\n+      .duty = duty,\n+      .hpoint = 0,\n+  };\n+  return ledc_channel_config(&channel) == ESP_OK;\n+}\n+\n+// The same steps as ledc_set_duty() and ledc_update_duty(), without their\n+// checks and locks.\n+void IRAM_ATTR pwmOutWrite(uint32_t duty) {\n+  ledc_ll_set_duty_int_part(&LEDC, PWM_MODE, PWM_CHANNEL, duty);\n+  ledc_ll_set_duty_start(&LEDC, PWM_MODE, PWM_CHANNEL, true);\n+  ledc_ll_ls_channel_update(&LEDC, PWM_MODE, PWM_CHANNEL);\n+}\n\n\nfirmware/src/test_mode.cpp (add):\n--- /dev/null\n+++ b/firmware/src/test_mode.cpp\n@@ -0,0 +1,242 @@\n+#include \"config.h\"\n+\n+#if TEST_MODE\n+\n+#include <Arduino.h>\n+#include <stdlib.h>\n+#include <string.h>\n+\n+#include \"audio.h\"\n+#include \"knobs.h\"\n+#include \"matrix.h\"\n+#include \"note_logic.h\"\n+#include \"test_mode.h\"\n+\n+namespace {\n+\n+const char* const NOTE_NAMES[NOTE_COUNT] = {\"C\", \"D\", \"E\", \"F\",\n+                                            \"G\", \"A\", \"B\", \"highC\"};\n+const char* const WAVE_NAMES[WAVE_COUNT] = {\"sine\", \"triangle\", \"square\",\n+                                            \"sawtooth\"};\n+\n+bool active = false;\n+bool showKnobs = false;\n+bool showButtons = false;\n+uint8_t lastRaw = 0;\n+uint8_t lastAccepted = 0;\n+uint32_t lastKnobPrintMs = 0;\n+\n+bool toneOn = false;\n+uint32_t toneStartMs = 0;\n+uint32_t toneTimeoutMs = 0;\n+\n+char line[32];\n+size_t lineLength = 0;\n+\n+void setAllLeds(uint8_t brightness) {\n+  for (int n = 0; n < NOTE_COUNT; n++) {\n+    matrixSetLed(n, brightness);\n+  }\n+}\n+\n+void startTone(uint8_t note, float level, uint32_t timeoutMs) {\n+  audioTestSquare(note, level);\n+  toneOn = true;\n+  toneStartMs = millis();\n+  toneTimeoutMs = timeoutMs;\n+  Serial.printf(\"Square wave: %s, %.1f Hz, %.0f %% of full scale\\n\",\n+                NOTE_NAMES[note], NOTE_HZ[note], level * 100.0f);\n+}\n+\n+void stopTone() {\n+  audioTestSquare(0xFF, 0.0f);\n+  toneOn = false;\n+}\n+\n+void printNotes(uint8_t notes) {\n+  if (notes == 0) {\n+    Serial.print(\"-\");\n+  }\n+  for (int n = 0; n < NOTE_COUNT; n++) {\n+    if ((notes >> n) & 1) {\n+      Serial.printf(\"%s \", NOTE_NAMES[n]);\n+    }\n+  }\n+}\n+\n+void printButtons() {\n+  Serial.print(\"raw: \");\n+  printNotes(lastRaw);\n+  Serial.print(\" | accepted: \");\n+  printNotes(lastAccepted);\n+  Serial.println(isAmbiguous(lastRaw) && !HAS_NOTE_DIODES ? \" | AMBIGUOUS\"\n+                                                          : \"\");\n+}\n+\n+void printKnobs() {\n+  for (int k = 0; k < KNOB_COUNT; k++) {\n+    Serial.printf(\"%s %4.0f mV %3.0f %% | \", KNOBS[k].name, knobMillivolts(k),\n+                  knobPosition(k) * 100.0f);\n+  }\n+  const SoundSettings& s = knobSettings();\n+  Serial.printf(\"%s%s%s\\n\", WAVE_NAMES[s.wave],\n+                s.vibratoQ15 > 0 ? \", vibrato\" : \"\",\n+                s.echoMixQ15 > 0 ? \", echo\" : \"\");\n+}\n+\n+void printStats() {\n+  const AudioStats s = audioTakeStats();\n+  Serial.printf(\n+      \"Since the last stats: underruns %u, late ticks %u\\n\"\n+      \"Longest sample gap %u cycles (nominal 8192)\\n\"\n+      \"Longest interrupt %u cycles, longest block %u of 524288 cycles\\n\"\n+      \"Free RAM %u bytes, lowest %u bytes, last reset reason %d\\n\",\n+      static_cast<unsigned>(s.underruns), static_cast<unsigned>(s.lateTicks),\n+      static_cast<unsigned>(s.maxGapCycles),\n+      static_cast<unsigned>(s.maxIsrCycles),\n+      static_cast<unsigned>(s.maxRenderCycles),\n+      static_cast<unsigned>(ESP.getFreeHeap()),\n+      static_cast<unsigned>(ESP.getMinFreeHeap()),\n+      static_cast<int>(esp_reset_reason()));\n+}\n+\n+void printHelp() {\n+  Serial.println(\n+      \"Notes are numbered 1 (C) to 8 (high C).\\n\"\n+      \"knobs      print the Knobs twice per second, on/off\\n\"\n+      \"buttons    print note button changes, on/off\\n\"\n+      \"led N      light one LED\\n\"\n+      \"leds       light all LEDs\\n\"\n+      \"ledoff     all LEDs off\\n\"\n+      \"loud N     LOUD: full-scale square wave, stops after 5 min\\n\"\n+      \"limit N    square wave at the firmware volume limit, 5 min\\n\"\n+      \"maxload    LOUD: all LEDs and full-scale square wave, 35 min\\n\"\n+      \"stop       stop the sound\\n\"\n+      \"stats      audio timing and memory\\n\"\n+      \"exit       leave test mode\");\n+}\n+\n+// Returns 0 to 7, or -1 if the text is not a number from 1 to 8.\n+int parseNote(const char* text) {\n+  const int number = text ? atoi(text) : 0;\n+  return number >= 1 && number <= NOTE_COUNT ? number - 1 : -1;\n+}\n+\n+void enterTestMode() {\n+  active = true;\n+  audioMuteNotes(true);\n+  setAllLeds(0);\n+  Serial.println(\"Test mode. Note buttons are muted. Type help.\");\n+}\n+\n+void leaveTestMode() {\n+  stopTone();\n+  showKnobs = false;\n+  showButtons = false;\n+  setAllLeds(0);\n+  audioMuteNotes(false);\n+  active = false;\n+  Serial.println(\"Normal play.\");\n+}\n+\n+void runCommand(char* text) {\n+  const char* command = strtok(text, \" \");\n+  const char* argument = strtok(nullptr, \" \");\n+  if (command == nullptr) {\n+    return;\n+  }\n+  if (!active) {\n+    if (strcmp(command, \"test\") == 0) {\n+      enterTestMode();\n+    }\n+    return;\n+  }\n+\n+  const int note = parseNote(argument);\n+  if (strcmp(command, \"help\") == 0) {\n+    printHelp();\n+  } else if (strcmp(command, \"knobs\") == 0) {\n+    showKnobs = !showKnobs;\n+  } else if (strcmp(command, \"buttons\") == 0) {\n+    showButtons = !showButtons;\n+    if (showButtons) {\n+      lastRaw = matrixRawNotes();\n+      lastAccepted = matrixActiveNotes();\n+      printButtons();\n+    }\n+  } else if (strcmp(command, \"led\") == 0 && note >= 0) {\n+    setAllLeds(0);\n+    matrixSetLed(note, LED_FULL);\n+  } else if (strcmp(command, \"leds\") == 0) {\n+    setAllLeds(LED_FULL);\n+  } else if (strcmp(command, \"ledoff\") == 0) {\n+    setAllLeds(0);\n+  } else if (strcmp(command, \"loud\") == 0 && note >= 0) {\n+    startTone(note, 1.0f, TEST_LOUD_TIMEOUT_MS);\n+  } else if (strcmp(command, \"limit\") == 0 && note >= 0) {\n+    startTone(note, MAX_VOLUME, TEST_LOUD_TIMEOUT_MS);\n+  } else if (strcmp(command, \"maxload\") == 0) {\n+    setAllLeds(LED_FULL);\n+    startTone(0, 1.0f, TEST_MAXLOAD_TIMEOUT_MS);\n+  } else if (strcmp(command, \"stop\") == 0) {\n+    stopTone();\n+  } else if (strcmp(command, \"stats\") == 0) {\n+    printStats();\n+  } else if (strcmp(command, \"exit\") == 0) {\n+    leaveTestMode();\n+  } else {\n+    Serial.println(\"Unknown command or missing note number. Type help.\");\n+  }\n+}\n+\n+void readSerial() {\n+  while (Serial.available() > 0) {\n+    const char c = static_cast<char>(Serial.read());\n+    if (c == '\\r' || c == '\\n') {\n+      line[lineLength] = '\\0';\n+      lineLength = 0;\n+      runCommand(line);\n+    } else if (lineLength < sizeof(line) - 1) {\n+      line[lineLength++] = c;\n+    }\n+  }\n+}\n+\n+}  // namespace\n+\n+void testModeBegin() {\n+  Serial.setTxBufferSize(1024);\n+  Serial.begin(115200);\n+  // Never wait long for a computer. Nothing is printed until \"test\" arrives.\n+  Serial.setTxTimeoutMs(50);\n+}\n+\n+void testModeUpdate(uint32_t nowMs) {\n+  readSerial();\n+  if (!active) {\n+    return;\n+  }\n+\n+  // millis() again: the command may have started the tone after nowMs.\n+  if (toneOn && millis() - toneStartMs >= toneTimeoutMs) {\n+    stopTone();\n+    Serial.println(\"Time limit reached: sound stopped.\");\n+  }\n+  if (showKnobs && nowMs - lastKnobPrintMs >= 500) {\n+    lastKnobPrintMs = nowMs;\n+    printKnobs();\n+  }\n+  if (showButtons) {\n+    const uint8_t raw = matrixRawNotes();\n+    const uint8_t accepted = matrixActiveNotes();\n+    if (raw != lastRaw || accepted != lastAccepted) {\n+      lastRaw = raw;\n+      lastAccepted = accepted;\n+      printButtons();\n+    }\n+  }\n+}\n+\n+bool testModeActive() { return active; }\n+\n+#endif  // TEST_MODE\n\n\nfirmware/test/test_note_logic/test_main.cpp (add):\n--- /dev/null\n+++ b/firmware/test/test_note_logic/test_main.cpp\n@@ -0,0 +1,74 @@\n+// Runs on a computer: pio test -e native\n+#include <unity.h>\n+\n+#include \"note_logic.h\"\n+\n+namespace {\n+\n+constexpr uint8_t C = 1, D = 2, E = 4, F_NOTE = 8, G = 16, HIGH_C = 128;\n+\n+uint8_t run(NoteLogic& logic, uint8_t raw, int frames) {\n+  uint8_t active = 0;\n+  for (int i = 0; i < frames; i++) {\n+    active = logic.update(raw);\n+  }\n+  return active;\n+}\n+\n+}  // namespace\n+\n+void setUp() {}\n+void tearDown() {}\n+\n+void test_ambiguity_rule() {\n+  TEST_ASSERT_FALSE(isAmbiguous(0));\n+  TEST_ASSERT_FALSE(isAmbiguous(C | D));\n+  TEST_ASSERT_FALSE(isAmbiguous(C | E | G | HIGH_C));\n+  TEST_ASSERT_TRUE(isAmbiguous(C | D | E | F_NOTE));\n+  TEST_ASSERT_TRUE(isAmbiguous(0xFF));\n+}\n+\n+void test_press_and_release_are_debounced() {\n+  NoteLogic logic(2, 6, false);\n+  TEST_ASSERT_EQUAL_UINT8(0, run(logic, C, 1));\n+  TEST_ASSERT_EQUAL_UINT8(C, run(logic, C, 1));\n+  TEST_ASSERT_EQUAL_UINT8(C, run(logic, 0, 5));\n+  TEST_ASSERT_EQUAL_UINT8(0, run(logic, 0, 1));\n+}\n+\n+void test_ambiguity_keeps_old_notes_and_ignores_new_ones() {\n+  NoteLogic logic(2, 6, false);\n+  run(logic, C | D, 2);\n+  TEST_ASSERT_EQUAL_UINT8(C | D, run(logic, C | D | E | F_NOTE, 20));\n+  // D released: C stays, D stops, and E is now known to be real.\n+  TEST_ASSERT_EQUAL_UINT8(C | E, run(logic, C | E, 6));\n+}\n+\n+void test_released_note_stops_during_ambiguity() {\n+  NoteLogic logic(2, 6, false);\n+  run(logic, G, 2);\n+  TEST_ASSERT_EQUAL_UINT8(0, run(logic, C | D | E | F_NOTE, 6));\n+}\n+\n+void test_false_note_for_one_frame_is_rejected() {\n+  NoteLogic logic(2, 6, false);\n+  run(logic, C | D, 2);\n+  run(logic, C | D | F_NOTE, 1);  // E closed between the two ROW readings\n+  TEST_ASSERT_EQUAL_UINT8(C | D, run(logic, C | D | E | F_NOTE, 10));\n+}\n+\n+void test_diodes_allow_every_combination() {\n+  NoteLogic logic(2, 6, true);\n+  TEST_ASSERT_EQUAL_UINT8(0xFF, run(logic, 0xFF, 2));\n+}\n+\n+int main(int, char**) {\n+  UNITY_BEGIN();\n+  RUN_TEST(test_ambiguity_rule);\n+  RUN_TEST(test_press_and_release_are_debounced);\n+  RUN_TEST(test_ambiguity_keeps_old_notes_and_ignores_new_ones);\n+  RUN_TEST(test_released_note_stops_during_ambiguity);\n+  RUN_TEST(test_false_note_for_one_frame_is_rejected);\n+  RUN_TEST(test_diodes_allow_every_combination);\n+  return UNITY_END();\n+}\n\n\nDeterministic checks (kicad-cli ERC/DRC, firmware compile):\nVerification: PASS\n- Compile firmware (PlatformIO): pass",
+      "attachments": [],
+      "status": "done",
+      "answer": "QA: pass\n\nI found no blocking faults. I reviewed this by reading the code, and nothing has run on hardware.\n\n**What matches `hardware/circuit.md` and `AGENTS.md`**\n- **Pins and matrix:** the pins, note bit order, LED polarity per bank, drive sequence and ambiguity rule all match.\n- **Timing:** the sample rate, PWM frequency and cycle counts in `stats` are consistent with each other.\n- **Volume safety:** startup is held high, fades to 50 %, then ramps from a low level. Normal play is capped at `MAX_VOLUME`. Only the `bringup` build can bypass the cap, and the firmware README says so.\n- **Knobs:** the default mV ranges fit the listed pot and series resistor values.\n- **Logic tests:** the expected results in the note button tests agree with the code when traced by hand.\n\n**Minor findings (not blocking, nothing changed by me)**\n1. **Compile status is out of date.** `README.md` says nothing has been compiled, and `firmware/README.md` says the same of the code, but the PlatformIO compile check passed. The check does not say which environments it built. `platformio.ini` defaults to `toy`, so confirm that `bringup`, which adds the test commands, was built too before rewording. The open point \"Compile the firmware\" should then change to match. The code should stay marked untested.\n2. **Logic tests not run.** The check reports only a compile, so `pio test -e native` has no result.\n3. **Knob voltage check.** `firmware/README.md` points to `knobs` for section 9, check 3. The ADC is not accurate much above 2.5 V, so use a multimeter to confirm that each wiper stays below about 2.6 V.\n4. **Project memory is behind.** `.crew/memory.md` still lists full firmware as a step after the breadboard test. It should record that the firmware is now written but untested on hardware.",
+      "calls": [
+       {
+        "id": "tc-66eaa086",
+        "name": "read_file",
+        "args": {
+         "path": "hardware/circuit.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-81a6bd1b",
+        "name": "list_files",
+        "args": {
+         "path": "."
+        },
+        "done": true
+       },
+       {
+        "id": "tc-b090d270",
+        "name": "read_file",
+        "args": {
+         "path": "README.md"
+        },
+        "done": true
+       },
+       {
+        "id": "tc-6b8db4ac",
+        "name": "read_file",
+        "args": {
+         "path": "firmware/README.md"
+        },
+        "done": true
+       }
+      ]
+     }
+    ]
+   },
+   "at": "2026-12-29T21:45:24"
+  }
+ ],
+ "notes": [],
+ "interrupt_id": null,
+ "open_questions": [],
+ "answered_questions": [
+  {
+   "number": 1,
+   "text": "How old is your kid? This decides the small-parts safety rules, the size of the knobs and buttons, and how complex the controls should be.",
+   "asked_by": "Lead",
+   "default": "3 to 5 years: large captive knobs, 8 big note buttons, no detachable small parts",
+   "answer": "the amplifiers are chips,"
+  },
+  {
+   "number": 2,
+   "text": "Do you have an audio amplifier module (e.g. MAX98357A or PAM8403), or can you buy one? The ESP32-C3 cannot drive the speaker directly.",
+   "asked_by": "Lead",
+   "default": "Buy one MAX98357A I2S amplifier module",
+   "answer": "the amplifiers are chips,"
+  },
+  {
+   "number": 1,
+   "text": "Roughly how many push buttons, LEDs (plain or addressable), encoders and potentiometers do you have, and what values are printed on the potentiometers (e.g. B10K, A100K)?",
+   "asked_by": "Lead",
+   "default": "Design for 8 buttons, 8 plain LEDs, 4 potentiometers between 1k and 100k, and 1 encoder",
+   "answer": "I have basic resistors, capacitors electrolitic and ceramic. I pot values of 1k, 50k,20k, 500k,100k, 1m, 2k, 5k. I also have transistors specially the 2n2222 and a few mosfets"
+  },
+  {
+   "number": 1,
+   "text": "Roughly how many push buttons, LEDs and rotary encoders do you have, and are the LEDs plain (2 legs) or addressable (e.g. WS2812)? This decides the pin map, because the Super Mini has few pins.",
+   "asked_by": "Lead",
+   "default": "Design for 8 push buttons, 8 plain LEDs and 1 encoder",
+   "answer": "I have a box of push buttons of different sizes, that's not a problem. For LEDs I also have a lot of them in red, green, yellow, blue and white, 5 mm and 3mm. I don't have a WS2812"
+  }
+ ]
+}

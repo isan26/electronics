@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1110" font-family="Arial, Helvetica, sans-serif" fill="#23303d">
+  <title>Toy Synth enclosure concept</title>
+  <defs>
+    <pattern id="holes" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="5" fill="#12343b"/>
+    </pattern>
+    <g id="knob">
+      <circle cx="3" cy="6" r="50" fill="#000" opacity="0.25"/>
+      <circle r="50" fill="#f4a261" stroke="#b86b2d" stroke-width="3"/>
+      <circle r="36" fill="#f7b984"/>
+      <rect x="-5" y="-46" width="10" height="34" rx="5" fill="#fff"/>
+    </g>
+    <g id="cap">
+      <rect x="-35" y="4" width="76" height="160" rx="18" fill="#000" opacity="0.25"/>
+      <rect x="-38" y="0" width="76" height="160" rx="18" stroke="#23303d" stroke-width="3"/>
+      <rect x="-28" y="10" width="56" height="60" rx="12" fill="#fff" opacity="0.22"/>
+    </g>
+  </defs>
+
+  <rect width="1000" height="1110" fill="#f5f2ea"/>
+  <text x="100" y="42" font-size="28" font-weight="bold">Toy Synth: enclosure concept</text>
+  <text x="100" y="70" font-size="16">Not a print file. All sizes are provisional.</text>
+
+  <!-- Top view -->
+  <path d="M760 114 V76" stroke="#333" stroke-width="14"/>
+  <rect x="746" y="96" width="28" height="18" rx="4" fill="#555"/>
+  <text x="784" y="94" font-size="15">USB cable, clamped inside</text>
+  <rect x="100" y="110" width="800" height="560" rx="48" fill="#2a9d8f" stroke="#1b6b62" stroke-width="5"/>
+  <rect x="112" y="122" width="776" height="536" rx="38" fill="none" stroke="#6cc5ba" stroke-width="3"/>
+
+  <circle cx="230" cy="270" r="100" fill="#238579"/>
+  <circle cx="230" cy="270" r="90" fill="url(#holes)"/>
+  <text x="230" y="400" font-size="17" fill="#fff" text-anchor="middle">Speaker</text>
+
+  <use href="#knob" transform="translate(415 260) rotate(-60)"/>
+  <use href="#knob" transform="translate(550 260) rotate(-15)"/>
+  <use href="#knob" transform="translate(685 260) rotate(30)"/>
+  <use href="#knob" transform="translate(820 260) rotate(70)"/>
+  <g font-size="17" fill="#fff" text-anchor="middle">
+    <text x="415" y="342">Volume</text>
+    <text x="550" y="342">Waveform</text>
+    <text x="685" y="342">Filter</text>
+    <text x="820" y="342">Vibrato/echo</text>
+  </g>
+
+  <g stroke="#12343b" stroke-width="3">
+    <circle cx="178" cy="450" r="10" fill="#ff5a4f"/>
+    <circle cx="270" cy="450" r="10" fill="#4a8dff"/>
+    <circle cx="362" cy="450" r="10" fill="#ffd93b"/>
+    <circle cx="454" cy="450" r="10" fill="#ffffff"/>
+    <circle cx="546" cy="450" r="10" fill="#58d66a"/>
+    <circle cx="638" cy="450" r="10" fill="#4a8dff"/>
+    <circle cx="730" cy="450" r="10" fill="#ff5a4f"/>
+    <circle cx="822" cy="450" r="10" fill="#ffffff"/>
+  </g>
+  <use href="#cap" x="178" y="480" fill="#d9362b"/>
+  <use href="#cap" x="270" y="480" fill="#2563c9"/>
+  <use href="#cap" x="362" y="480" fill="#f2c118"/>
+  <use href="#cap" x="454" y="480" fill="#f4f4f4"/>
+  <use href="#cap" x="546" y="480" fill="#2f9e44"/>
+  <use href="#cap" x="638" y="480" fill="#2563c9"/>
+  <use href="#cap" x="730" y="480" fill="#d9362b"/>
+  <use href="#cap" x="822" y="480" fill="#f4f4f4"/>
+  <g font-size="30" font-weight="bold" text-anchor="middle">
+    <text x="178" y="615" fill="#fff">C</text>
+    <text x="270" y="615" fill="#fff">D</text>
+    <text x="362" y="615">E</text>
+    <text x="454" y="615">F</text>
+    <text x="546" y="615" fill="#fff">G</text>
+    <text x="638" y="615" fill="#fff">A</text>
+    <text x="730" y="615" fill="#fff">B</text>
+    <text x="822" y="615">C'</text>
+  </g>
+
+  <g stroke="#23303d" stroke-width="2">
+    <path d="M100 692 H900 M100 684 V700 M900 684 V700"/>
+    <path d="M922 110 V670 M914 110 H930 M914 670 H930"/>
+  </g>
+  <text x="500" y="715" font-size="17" text-anchor="middle">200 mm</text>
+  <text transform="translate(948 390) rotate(90)" font-size="17" text-anchor="middle">140 mm</text>
+
+  <!-- Side view -->
+  <text x="100" y="765" font-size="20" font-weight="bold">Side view</text>
+  <rect x="250" y="780" width="160" height="30" rx="10" fill="#d9362b" stroke="#23303d" stroke-width="3"/>
+  <rect x="580" y="740" width="100" height="66" rx="10" fill="#f4a261" stroke="#b86b2d" stroke-width="3"/>
+  <path d="M780 885 H850" stroke="#333" stroke-width="14"/>
+  <rect x="776" y="871" width="18" height="28" rx="4" fill="#555"/>
+  <path d="M220 930 V824 Q220 800 244 800 H756 Q780 800 780 824 V930 Z" fill="#2a9d8f" stroke="#1b6b62" stroke-width="4"/>
+  <path d="M220 930 H780 V966 Q780 980 766 980 H234 Q220 980 220 966 Z" fill="#264653" stroke="#152a33" stroke-width="4"/>
+  <rect x="520" y="808" width="200" height="80" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="7 5"/>
+  <text x="620" y="854" font-size="15" fill="#fff" text-anchor="middle">Speaker (inside)</text>
+  <g stroke="#fff" stroke-width="4" stroke-dasharray="6 4">
+    <path d="M248 978 V905 M752 978 V905"/>
+  </g>
+  <text x="500" y="961" font-size="15" fill="#fff" text-anchor="middle">Base, closed with screws from below</text>
+  <text x="235" y="845" font-size="15" fill="#fff">Front</text>
+  <text x="860" y="890" font-size="15">USB cable</text>
+  <text x="330" y="770" font-size="15" text-anchor="middle">Note buttons</text>
+  <text x="692" y="775" font-size="15">Knobs</text>
+  <path d="M196 800 V980 M188 800 H204 M188 980 H204" stroke="#23303d" stroke-width="2"/>
+  <text x="180" y="896" font-size="17" text-anchor="end">45 mm</text>
+
+  <g font-size="16">
+    <text x="100" y="1025">Note button caps are held from inside. Knobs must be firmly retained.</text>
+    <text x="100" y="1050">LEDs sit behind fixed light windows, so they cannot be pulled out.</text>
+    <text x="100" y="1075">Final sizes depend on the real push buttons, pots and speaker.</text>
+  </g>
+</svg>
