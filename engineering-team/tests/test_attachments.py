@@ -179,7 +179,6 @@ def test_the_lead_prompt_lists_session_attachments_and_includes_text_ones(projec
     # every Attachment of the Session, by name and kind; the earlier text one is still included
     assert "main.ino (text" in second and "datasheet.pdf (pdf" in second and "big.csv (text" in second
     assert "#define RESET_PIN 5" in second
-    assert "can't see" in second  # PDFs are listed only, until they are passed natively
     assert "x," * 15_000 in second and "x," * 40_000 not in second
     assert "Truncated" in second
     # History in the prompt notes which earlier message carried which Attachments

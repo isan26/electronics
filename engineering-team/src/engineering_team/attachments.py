@@ -164,9 +164,53 @@ def _size(n: int) -> str:
     return f"{n} bytes" if n < 1024 else f"{n / 1024:.0f} KB" if n < 1024 * 1024 else f"{n / 1048576:.1f} MB"
 
 
-def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: list[dict]) -> str:
+def native_files_available() -> bool:
+    """Whether crewai's file-processing extra (crewai_files) can be imported, checked at runtime.
+    Without it, PDFs and images must not be passed as files (see the Fallback in prompt_block)."""
+    try:
+        import crewai_files  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def input_files(store: AttachmentStore, records: Iterable[dict]) -> dict:
+    """The PDFs and images among `records`, as crewai `input_files` keyed by Attachment name
+    (the key is the name the model sees; a repeated name gets " (2)", " (3)"…)."""
+    from crewai_files import FileBytes, ImageFile, PDFFile
+    out: dict = {}
+    for a in records:
+        if a["kind"] not in ("pdf", "image"):
+            continue
+        try:
+            data = store.path(a).read_bytes()
+        except OSError:
+            continue
+        key, n = a["name"], 1
+        while key in out:
+            n += 1
+            stem, dot, ext = a["name"].rpartition(".")
+            key = f"{stem} ({n}){dot}{ext}" if dot else f"{a['name']} ({n})"
+        cls = PDFFile if a["kind"] == "pdf" else ImageFile
+        out[key] = cls(source=FileBytes(data=data, filename=a["name"]))
+    return out
+
+
+def pdf_text(path: Path) -> str:
+    """The text of a PDF, extracted with pypdf (the Fallback when PDFs can't be passed natively)."""
+    from pypdf import PdfReader
+    reader = PdfReader(str(path))
+    return "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
+
+
+def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: list[dict],
+                 native: bool = True) -> str:
     """The Lead's view of the Session's Attachments: all listed by name and kind, text ones fenced
-    (each capped at TEXT_CAP, all together at TEXT_BUDGET), PDFs and images listed only."""
+    (each capped at TEXT_CAP, all together at TEXT_BUDGET).
+
+    With `native`, the current message's PDFs and images are passed as files (see input_files) and
+    earlier ones are listed by name only. Without it (the Fallback), PDFs are included as text
+    extracted with pypdf and images are listed with a note that the Crew can't see them."""
     current_ids = {a["id"] for a in current}
     every = [a for a in earlier if a["id"] not in current_ids] + list(current)
     if not every:
@@ -176,17 +220,32 @@ def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: li
     for a in every:
         when = "this message" if a["id"] in current_ids else "an earlier message"
         lines.append(f"- {a['name']} ({a['kind']}, {_size(a['size'])}; from {when})")
-    if any(a["kind"] != "text" for a in every):
-        lines.append("PDFs and images are listed by name only: the Crew can't see their contents yet. "
-                     "If the user asks about one, say so and ask them to paste the relevant part as text.")
+    files = [a for a in every if a["kind"] != "text"]
+    if native:
+        if any(a["id"] in current_ids for a in files):
+            lines.append("The PDFs and images of this message are attached to it, so you can read and see them.")
+        if any(a["id"] not in current_ids for a in files):
+            lines.append("PDFs and images from earlier messages are not attached again: they are listed by name only.")
+    else:
+        if any(a["kind"] == "pdf" for a in files):
+            lines.append("PDFs are included as text extracted from them: tables, drawings and layout may be lost.")
+        if any(a["kind"] == "image" for a in files):
+            lines.append("Images are listed by name only: the Crew can't see them, because file processing isn't "
+                         "available. If the user asks about one, say so and ask them to describe it.")
     budget = TEXT_BUDGET
     for a in every:
-        if a["kind"] != "text" or store is None:
+        if store is None or not (a["kind"] == "text" or (a["kind"] == "pdf" and not native)):
             continue
         try:
-            text = store.text(a)
+            text = store.text(a) if a["kind"] == "text" else pdf_text(store.path(a))
         except OSError:
             lines.append(f"\n### {a['name']}\n\n[The file of this Attachment is missing.]")
+            continue
+        except Exception:  # an unreadable PDF
+            lines.append(f"\n### {a['name']}\n\n[No text could be extracted from this PDF.]")
+            continue
+        if a["kind"] == "pdf" and not text:
+            lines.append(f"\n### {a['name']}\n\n[This PDF has no extractable text (it may be scanned).]")
             continue
         cap = min(TEXT_CAP, budget)
         if cap <= 0:
@@ -196,8 +255,9 @@ def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: li
         shown = text[:cap]
         budget -= len(shown)
         fence = _fence(shown)
-        lang = Path(a["name"]).suffix.lstrip(".")
-        lines.append(f"\n### {a['name']}\n\n{fence}{lang}\n{shown}\n{fence}")
+        lang = "text" if a["kind"] == "pdf" else Path(a["name"]).suffix.lstrip(".")
+        title = f"{a['name']} (text extracted from the PDF)" if a["kind"] == "pdf" else a["name"]
+        lines.append(f"\n### {title}\n\n{fence}{lang}\n{shown}\n{fence}")
         if len(text) > len(shown):
             lines.append(f"[Truncated: showing the first {len(shown)} of {len(text)} characters.]")
     return "\n".join(lines)

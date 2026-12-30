@@ -11,7 +11,7 @@ import QuestionCard, { type Question } from "./QuestionCard";
 import ChangeSetCard, { type Change, type ChangeSetItem, type GitFile, type Verification } from "./ChangeSetCard";
 import { LeadReply, UserMessage } from "./Messages";
 import { PendingChip } from "./AttachmentChip";
-import { ACCEPT, MAX_FILES, attachmentUrl, kindOf, refusal, upload, type Attachment, type Pending } from "./attachments";
+import { ACCEPT, MAX_FILES, attachmentUrl, kindOf, pastedName, refusal, upload, type Attachment, type Pending } from "./attachments";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
@@ -162,7 +162,8 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     setPending((ps) => [...ps, ...ok.map(({ file, key }) => ({ key, name: file.name, size: file.size, kind: kindOf(file.name)! }))]);
     for (const { file, key } of ok)
       upload(sid, file)
-        .then((record) => setPending((ps) => ps.map((p) => (p.key === key ? { ...p, record } : p))))
+        .then((record) => setPending((ps) => ps.map((p) => (p.key === key
+          ? { ...p, record, thumb: record.kind === "image" ? attachmentUrl(sid, record.id) : undefined } : p))))
         .catch((e: Error) => {
           setPending((ps) => ps.filter((p) => p.key !== key));
           setRefused((rs) => [...rs, e.message]);
@@ -274,6 +275,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
       )} />
     <ToolBanner tool="cad" />
     <ToolBanner tool="kicad" />
+    <ToolBanner tool="files" />
     {readOnly && <Banner tone="info">Read-only: another Session is active on this Project.</Banner>}
     <main className="container session">
       <div className="session-body">
@@ -317,9 +319,14 @@ export default function Session({ project: initial, onBack, onWorkshop }:
           onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = ""; }} />
         <MessageBox value={input} onChange={setInput} onSend={() => send()} onStop={stop} inputRef={inputRef}
           onAttach={() => fileRef.current?.click()}
+          onPaste={(files) => attach(files.map((f) => {
+            const name = pastedName(f);
+            return name === f.name ? f : new File([f], name, { type: f.type });
+          }))}
           above={pending.length > 0 && (
             <div className="pending-attachments">
               {pending.map((p) => <PendingChip key={p.key} name={p.name} size={p.size} kind={p.kind} uploading={!p.record}
+                thumb={p.thumb}
                 onRemove={() => setPending((ps) => ps.filter((x) => x.key !== p.key))} />)}
             </div>
           )}

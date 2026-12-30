@@ -4,7 +4,7 @@
 export type Attachment = { id: string; name: string; media_type: string; size: number; kind: "text" | "pdf" | "image" };
 
 // One chip in the message box: uploading (no record yet) or done.
-export type Pending = { key: string; name: string; size: number; kind: Attachment["kind"]; record?: Attachment };
+export type Pending = { key: string; name: string; size: number; kind: Attachment["kind"]; record?: Attachment; thumb?: string };
 
 export const MAX_FILES = 10;
 export const MAX_BYTES = 20 * 1024 * 1024;
@@ -28,6 +28,14 @@ export function refusal(file: File, count: number): string | null {
     return `“${file.name}” can't be attached: only text and code files, PDFs and images (PNG, JPEG, WebP, GIF) are accepted.`;
   if (file.size > MAX_BYTES) return `“${file.name}” is over 20 MB, the limit for one file.`;
   return null;
+}
+
+// A pasted image's name: browsers call every clipboard image "image.png", so name it by the time.
+export function pastedName(file: File, at = new Date()): string {
+  if (file.name && file.name !== "image.png" && kindOf(file.name)) return file.name;
+  const ext = { "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp" }[file.type] ?? ".png";
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `pasted-${at.getFullYear()}-${p(at.getMonth() + 1)}-${p(at.getDate())}-${p(at.getHours())}${p(at.getMinutes())}${p(at.getSeconds())}${ext}`;
 }
 
 export function formatSize(n: number): string {

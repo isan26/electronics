@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .attachments import ATTACHMENTS, AttachmentRefused, AttachmentStore, read_limited
+from .attachments import ATTACHMENTS, AttachmentRefused, AttachmentStore, native_files_available, read_limited
 from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
@@ -316,6 +316,14 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     @app.get("/api/cad/status")
     def cad_status():
         return cad.status()
+
+    @app.get("/api/attachments/status")
+    def attachments_status():
+        """Whether PDFs and images reach the Crew natively (crewai's file-processing extra)."""
+        if native_files_available():
+            return {"available": True, "message": "PDFs and images are passed to Claude natively."}
+        return {"available": False, "message": "crewai's file-processing extra (crewai-files) isn't installed: "
+                "PDFs are passed as extracted text and images by name only. Run `uv sync` to install it."}
 
     @app.get("/api/kicad/status")
     def kicad_status():

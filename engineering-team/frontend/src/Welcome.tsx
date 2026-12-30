@@ -1,5 +1,6 @@
 import { Users } from "lucide-react";
 
+const ATTACH = "Attach sketches, photos or datasheets and the Crew will use them.";
 const NEW_PROJECT = [
   "A USB-C powered LED desk lamp with a dimmer",
   "An ESP32 plant-moisture sensor with a case",
@@ -21,8 +22,8 @@ export default function Welcome({ project, onPick, disabled }:
       <div className="welcome-icon"><Users size={24} aria-hidden="true" /></div>
       <h1>{project ? `What's next for ${project}?` : "What do you want to build?"}</h1>
       <p>{project
-        ? "Ask the Lead for a change, a check or a new part. It plans the work with the Specialists."
-        : "Describe the device. The Lead plans it with the Specialists and proposes the new Project."}</p>
+        ? `Ask the Lead for a change, a check or a new part. ${ATTACH}`
+        : `Describe the device. ${ATTACH}`}</p>
       <div className="welcome-prompts">
         {prompts.map((t) => (
           <button key={t} type="button" className="prompt" disabled={disabled} onClick={() => onPick(t)}>{t}</button>

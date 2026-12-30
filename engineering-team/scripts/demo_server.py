@@ -132,8 +132,8 @@ void loop() {}
 TILE_REPLY = """I read `tile-counter.ino`: the sensor is on **PB2** with the internal pull-up, which suits the
 A3144's open-collector output.
 
-- The datasheet and the tray sketch are listed in this Session; the Crew can't see PDFs or images
-  yet, so tell me the sensor's supply range if it matters."""
+- The datasheet runs the A3144 from 4.5 V to 24 V, so the ATtiny's 5 V rail is fine.
+- In the tray sketch the sensor sits under the centre slot; keep the magnet within about 5 mm."""
 
 
 def sketch_png(w: int = 160, h: int = 120) -> bytes:
@@ -286,7 +286,11 @@ def main() -> None:
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--root", type=Path, help="folder for the demo repository (default: a new temp folder)")
+    ap.add_argument("--no-file-processing", action="store_true",
+                    help="act as if crewai's file-processing extra were missing (shows the fallback banner)")
     a = ap.parse_args()
+    if a.no_file_processing:
+        sys.modules["crewai_files"] = None  # `import crewai_files` now fails, as without the extra
     if not (APP_DIR / "frontend" / "dist" / "index.html").is_file():
         sys.exit("Build the frontend first: cd frontend && npm run build")
     root = a.root or Path(tempfile.mkdtemp(prefix="engineering-team-demo-"))

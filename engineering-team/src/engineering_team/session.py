@@ -21,7 +21,8 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
-from .attachments import AttachmentStore, names as attachment_names, prompt_block, sent_attachments
+from .attachments import (AttachmentStore, input_files, names as attachment_names, native_files_available,
+                          prompt_block, sent_attachments)
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
@@ -320,7 +321,10 @@ def make_session_flow(
             try:
                 history = "\n".join(history_line(m) for m in transcript)
                 prompt = self.state.current_user_message or ""
-                if block := prompt_block(attachments, sent_attachments(transcript), list(turn_attachments)):
+                native = native_files_available()  # else the Fallback: pypdf text, images by name
+                current = list(turn_attachments)
+                files = input_files(attachments, current) if native and attachments is not None else {}
+                if block := prompt_block(attachments, sent_attachments(transcript), current, native=native):
                     prompt = f"{prompt}\n\n{block}"
                 if not new_project and ws.read_optional("AGENTS.md") is None:
                     prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
@@ -335,7 +339,7 @@ def make_session_flow(
                     prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
                 if cancel.is_set():
                     return STOPPED_NOTE
-                reply = lead.kickoff(prompt).raw
+                reply = lead.kickoff(prompt, input_files=files or None).raw
                 changes = ChangeSet(ws).summary()
                 if changes and not cancel.is_set():  # QA always runs last on a run that produced changes
                     gate = None

@@ -10,13 +10,15 @@ function KindIcon({ kind, big }: { kind: Attachment["kind"]; big?: boolean }) {
   return <span className="att-icon" aria-hidden="true"><Icon size={big ? 15 : 13} /></span>;
 }
 
-// A pending Attachment in the message box: icon, name, size and a remove button; a spinner while
-// it uploads.
-export function PendingChip({ name, size, kind, uploading, onRemove }:
-  { name: string; size: number; kind: Attachment["kind"]; uploading: boolean; onRemove: () => void }) {
+// A pending Attachment in the message box: icon (a thumbnail for an uploaded image), name, size and
+// a remove button; a spinner while it uploads.
+export function PendingChip({ name, size, kind, uploading, thumb, onRemove }:
+  { name: string; size: number; kind: Attachment["kind"]; uploading: boolean; thumb?: string; onRemove: () => void }) {
   return (
     <span className={`att-chip pending${uploading ? " uploading" : ""}`} title={name}>
-      {uploading ? <span className="att-icon" aria-busy="true" aria-label={`Uploading ${name}`} /> : <KindIcon kind={kind} />}
+      {uploading ? <span className="att-icon" aria-busy="true" aria-label={`Uploading ${name}`} />
+        : thumb ? <img className="att-icon att-mini-thumb" src={thumb} alt="" aria-hidden="true" />
+        : <KindIcon kind={kind} />}
       <span className="att-name">{name}</span>
       <span className="att-size">{formatSize(size)}</span>
       <button type="button" className="att-remove" aria-label={`Remove ${name}`} title={`Remove ${name}`} onClick={onRemove}>
@@ -26,15 +28,23 @@ export function PendingChip({ name, size, kind, uploading, onRemove }:
   );
 }
 
-// An Attachment of a sent message, opening the file: images as a thumbnail that opens full size,
-// PDFs in a new tab, text rendered in a dialog.
+// An Attachment of a sent message, opening the file: images as a thumbnail that opens full size in
+// a dialog, PDFs in a new tab, text rendered in a dialog.
 export function SentChip({ att, url }: { att: Attachment; url: string }) {
   const [viewing, setViewing] = useState(false);
   if (att.kind === "image")
     return (
-      <a className="att-thumb" href={url} target="_blank" rel="noopener" title={`${att.name} · ${formatSize(att.size)}`}>
-        <img src={url} alt={att.name} loading="lazy" />
-      </a>
+      <>
+        <a className="att-thumb" href={url} target="_blank" rel="noopener" title={`${att.name} · ${formatSize(att.size)}`}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // a new tab, as asked
+            e.preventDefault();
+            setViewing(true);
+          }}>
+          <img src={url} alt={att.name} loading="lazy" />
+        </a>
+        {viewing && <ImageViewer name={att.name} url={url} onClose={() => setViewing(false)} />}
+      </>
     );
   const body = (
     <>
@@ -58,6 +68,27 @@ export function SentAttachments({ attachments, url }: { attachments: Attachment[
     <div className="sent-attachments">
       {attachments.map((a) => <SentChip key={a.id} att={a} url={url(a.id)} />)}
     </div>
+  );
+}
+
+// An image Attachment at full size (scaled down only to fit the window); click outside or Escape closes.
+function ImageViewer({ name, url, onClose }: { name: string; url: string; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} className="image-viewer" onClose={onClose} aria-label={name}
+      onClick={(e) => e.target !== e.currentTarget.querySelector("img") && ref.current?.close()}>
+      <figure>
+        <img src={url} alt={name} />
+        <figcaption>
+          <span>{name}</span>
+          <a href={url} target="_blank" rel="noopener">Open in new tab</a>
+          <button type="button" className="icon-button" aria-label="Close" onClick={() => ref.current?.close()}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </figcaption>
+      </figure>
+    </dialog>
   );
 }
 

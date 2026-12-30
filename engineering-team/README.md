@@ -66,12 +66,20 @@ nothing else was staged, the profile update comes as a Change Set of its own. Th
 profile first before asking you anything. The **Workshop Profile** button (wrench icon) in the top bar
 shows it read-only.
 
-**Attachments** — attach files to a message with the paperclip or by dragging them onto the chat:
+**Attachments** — attach files to a message with the paperclip, by dragging them onto the chat or by
+pasting an image into the message box:
 text and code (`.md`, `.txt`, `.csv`, `.ino`, `.c`, `.h`, `.cpp`, `.py`, `.json`, `.yaml`, KiCad and
 netlist text), PDFs and images (PNG, JPEG, WebP, GIF), up to 20 MB each and 10 per message. The
 Lead's prompt lists every Attachment sent in the Session, by name, and includes text ones as fenced
-text (capped, with a truncation note). PDFs and images are listed by name only for now: the Crew
-can't see their contents yet.
+text (capped, with a truncation note). The PDFs and images of the message being answered are given
+to Claude natively (CrewAI's `input_files`, from the `crewai[file-processing]` extra), so it reads
+datasheet tables and sees photos and sketches; earlier ones stay listed by name but aren't attached
+again. Image chips show a thumbnail: click it to see the image full size; PDFs open in a new tab.
+
+<a id="native-files"></a>If the file-processing extra (`crewai-files`) can't be imported, the app
+falls back: PDFs are included as text extracted with pypdf (tables and drawings may be lost), images
+are listed by name with a note that the Crew can't see them, and a banner says so. `uv sync`
+installs the extra; `python-magic` uses the system libmagic when present.
 
 Per Project, in `<Project>/.crew/`:
 
@@ -156,7 +164,8 @@ uv run python scripts/demo_server.py        # http://127.0.0.1:8766/; --port, --
 - **Bench Power Supply**: a plain Project for the picker; "New project" or New Session gives an
   empty Session.
 
-Any new message gets a short scripted reply. Nothing is saved outside the demo folder (a temp
+Any new message gets a short scripted reply. `--no-file-processing` starts it as if the
+file-processing extra were missing, so the fallback banner shows. Nothing is saved outside the demo folder (a temp
 folder by default), and your own `workshop.md` is not touched. Scenes are set up in `build_demo()`
 in `scripts/demo_server.py`.
 

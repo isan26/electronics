@@ -461,3 +461,14 @@ dialog > article.att-viewer h2 { margin: 0; font-size: var(--et-text-lg); overfl
 .att-text-body { margin: 0; max-height: 70vh; overflow: auto; padding: .75rem 1rem; font-size: var(--et-text-sm);
   background: var(--et-subtle); border: 1px solid var(--et-border); border-radius: var(--et-radius); white-space: pre; }
 /* ==== End of ticket 25. ==== */
+/* ==== Ticket 26: native files (pending image thumbnails, the full-size image viewer). ==== */
+.att-chip.pending img.att-mini-thumb { padding: 0; object-fit: cover; background: var(--et-chip); }
+dialog.image-viewer > figure { margin: 0; max-width: min(96vw, 1600px); display: flex; flex-direction: column;
+  gap: .5rem; align-items: center; }
+dialog.image-viewer img { display: block; max-width: 100%; max-height: calc(92vh - 3rem); width: auto; height: auto;
+  border-radius: var(--et-radius); background: var(--et-surface); box-shadow: 0 8px 32px rgba(0, 0, 0, .35); }
+dialog.image-viewer figcaption { display: flex; align-items: center; gap: 1rem; padding: .25rem .25rem .25rem .85rem;
+  border-radius: 999px; background: var(--et-surface); color: var(--et-text); font-size: var(--et-text-sm); }
+dialog.image-viewer figcaption span { font-weight: 500; overflow-wrap: anywhere; }
+dialog.image-viewer figcaption .icon-button { margin: 0; }
+/* ==== End of ticket 26. ==== */

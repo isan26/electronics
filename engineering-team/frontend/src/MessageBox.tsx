@@ -7,7 +7,7 @@ const MAX_LINES = 10;
 // from one line to about ten, then scrolls; an attach button, the hint and a round send button that
 // turns into Stop while the Crew works. `locked` replaces it with a note saying why it can't be used.
 export default function MessageBox({ value, onChange, onSend, onStop, canSend, busy, stopping, locked,
-  placeholder, inputRef, onAttach, above, hint }: {
+  placeholder, inputRef, onAttach, onPaste, above, hint }: {
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
@@ -19,6 +19,7 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
   placeholder: string;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onAttach?: () => void; // no handler yet: the attach button is a disabled placeholder
+  onPaste?: (files: File[]) => void; // files pasted into the text area (e.g. a screenshot)
   above?: ReactNode; // shown above the text, inside the box (pending Attachments)
   hint?: string; // replaces the keyboard hint (e.g. "3 of 10 files")
 }) {
@@ -45,6 +46,12 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
       {above}
       <textarea ref={inputRef as Ref<HTMLTextAreaElement>} value={value} rows={1} placeholder={placeholder}
         aria-label={placeholder} onChange={(e) => onChange(e.target.value)}
+        onPaste={(e) => {
+          const files = [...e.clipboardData.files];
+          if (!files.length || !onPaste) return; // plain text pastes as usual
+          e.preventDefault();
+          onPaste(files);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();

@@ -28,10 +28,13 @@ const TOOLS = {
     setup: `${SETUP}#freecad-mechanical-parts` },
   kicad: { url: "/api/kicad/status", name: "KiCad not available.", note: "The PCB Specialist works without KiCad tools.",
     setup: `${SETUP}#kicad-schematics-and-pcbs` },
+  files: { url: "/api/attachments/status", name: "The Crew can't see PDFs or images.",
+    note: "File processing isn't installed: PDFs are passed as extracted text, images by name only.",
+    setup: `${SETUP}#native-files` },
 } as const;
 const POLL_MS = 30_000;
 
-// The FreeCAD or KiCad warning. Its status is polled, so a dismissed strip comes back only when
+// The FreeCAD, KiCad or file-processing warning. Its status is polled, so a dismissed strip comes back only when
 // the status changes (or on reload: dismissal lives in component state).
 export function ToolBanner({ tool }: { tool: keyof typeof TOOLS }) {
   const t = TOOLS[tool];
