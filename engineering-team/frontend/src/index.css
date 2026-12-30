@@ -164,9 +164,6 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .markdown pre { padding: .75rem; overflow-x: auto; }
 .markdown table { font-size: .9em; }
 .tool { font-family: var(--pico-font-family-monospace); font-size: 0.8em; color: var(--pico-muted-color); }
-.session form { display: flex; gap: 0.5rem; align-items: flex-start; }
-.session textarea { flex: 1; }
-.session form button { width: auto; }
 .changeset { margin: 0.5rem 0; }
 .diff { overflow-x: auto; font-size: 0.8em; padding: 0.5rem; }
 .diff .add { color: var(--et-ok-text); } .diff .del { color: var(--et-error); }
@@ -226,3 +223,50 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .questions footer { display: flex; gap: .5rem; align-items: center; justify-content: space-between; }
 .questions footer button { width: auto; margin: 0; }
 .questions .decide-first { color: var(--pico-color); }
+
+/* ==== Ticket 21: message box pinned to the bottom of the chat column, and the empty-Session welcome. ==== */
+/* The Session fills the window below the top bar and banners; the chat grows, the box sticks to the bottom. */
+#root { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+#root > main.session { flex: 1 0 auto; display: flex; flex-direction: column; padding-bottom: 0; }
+.session-body { flex: 1 0 auto; }
+.session-body > .conversation { align-self: stretch; display: flex; flex-direction: column; }
+.conversation > .chat { flex: 1 0 auto; }
+.message-dock { position: sticky; bottom: 0; z-index: 5; padding: .25rem 0 1rem; background: var(--et-ground); }
+.message-box { margin: 0; padding: .6rem .6rem .5rem .85rem; background: var(--et-surface);
+  border: 1px solid var(--et-border-strong); border-radius: 16px; box-shadow: var(--et-shadow);
+  transition: border-color .15s, box-shadow .15s; }
+.message-box:focus-within { border-color: var(--et-accent); box-shadow: 0 0 0 3px var(--et-accent-soft); }
+.message-box textarea, .message-box textarea:focus { display: block; width: 100%; margin: 0; padding: .15rem 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; resize: none;
+  min-height: 0; height: auto; overflow-y: hidden; line-height: 1.5; color: var(--et-text); font-size: var(--et-text-base); }
+.message-box-row { display: flex; align-items: center; gap: .4rem; margin-top: .4rem; }
+.message-box-row button { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; margin: 0; border: 0; box-shadow: none; }
+.message-box .attach { border-radius: var(--et-radius); background: transparent; color: var(--et-muted); }
+.message-box .attach:hover:not(:disabled) { background: var(--et-chip); color: var(--et-text); }
+.message-box .attach:disabled { opacity: .45; cursor: default; }
+.message-box .hint { min-width: 0; font-size: var(--et-text-xs); color: var(--et-muted); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.message-box .send { margin-left: auto; border-radius: 999px; background: var(--et-accent); color: var(--et-on-accent); }
+.message-box .send:hover:not(:disabled) { background: var(--et-accent-hover); }
+.message-box .send:disabled { background: var(--et-border-strong); color: var(--et-faint); opacity: 1; cursor: default; }
+.message-box .send.stop, .message-box .send.stop:hover:not(:disabled) { background: var(--et-text); color: var(--et-surface); }
+.message-box .send.stop:disabled { background: var(--et-muted); color: var(--et-surface); }
+.message-box .send[aria-busy="true"]::before { margin: 0; }
+.message-box .send[aria-busy="true"] svg { display: none; }
+.message-box.locked { display: flex; align-items: center; gap: .6rem; padding: .85rem 1rem; box-shadow: none;
+  background: var(--et-subtle); border-style: dashed; color: var(--et-muted); font-size: var(--et-text-md); }
+.message-box.locked svg { flex: none; }
+/* Empty Session: a short welcome with example prompts, centred in the chat area. */
+.chat:has(> .welcome) { justify-content: center; }
+.welcome { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 2.5rem 1rem; }
+.welcome-icon { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
+  margin-bottom: .9rem; border-radius: var(--et-radius-lg); background: var(--et-accent-soft); color: var(--et-accent); }
+.welcome h1 { margin: 0; font-size: var(--et-text-xl); font-weight: 700; }
+.welcome p { margin: .4rem 0 1.25rem; max-width: 30rem; color: var(--et-muted); }
+.welcome-prompts { display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; max-width: 40rem; }
+.welcome .prompt { width: auto; margin: 0; padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--et-border);
+  background: var(--et-surface); color: var(--et-text); font-size: var(--et-text-md); box-shadow: none; }
+.welcome .prompt:hover:not(:disabled) { border-color: var(--et-accent); color: var(--et-accent); }
+@media (max-width: 560px) { .message-box .hint { display: none; } }
+/* ==== End of ticket 21. ==== */

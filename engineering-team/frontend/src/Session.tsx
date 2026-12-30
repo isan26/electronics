@@ -7,6 +7,8 @@ import TopBar from "./TopBar";
 import IconButton from "./IconButton";
 import PastSessions, { type Summary } from "./PastSessions";
 import { Banner, ToolBanner } from "./Banner";
+import MessageBox from "./MessageBox";
+import Welcome from "./Welcome";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
@@ -36,6 +38,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   const [picked, setPicked] = useState<string | null>(null); // an earlier reply shown in the panel instead
   const replyId = useRef<string | null>(null); // the reply being streamed
   const [input, setInput] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
   const [reason, setReason] = useState("");
@@ -221,6 +224,12 @@ export default function Session({ project: initial, onBack, onWorkshop }:
       <div className="session-body">
       <div className="conversation">
       <div className="chat">
+        {items.length === 0 && created && !readOnly && (
+          <Welcome project={project?.title ?? null} onPick={(t) => {
+            setInput(t);
+            requestAnimationFrame(() => { const el = inputRef.current; el?.focus(); el?.setSelectionRange(t.length, t.length); });
+          }} />
+        )}
         {items.map((it, n) =>
           it.kind === "questions" ? (
             <QuestionCard key={it.id} questions={it.questions}
@@ -286,19 +295,12 @@ export default function Session({ project: initial, onBack, onWorkshop }:
         )}
         {error && <p className="error">{error}</p>}
       </div>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send();
-        }}
-      >
-        <textarea value={input} onChange={(e) => setInput(e.target.value)} placeholder={open ? "Approve or reject the Change Set first" : project ? "Message the Lead" : "Describe the device you want to build"} rows={3} disabled={!!open || readOnly}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }} />
-        {busy && !open
-          ? <button type="button" className="secondary stop" onClick={stop} disabled={stopping} aria-busy={stopping}>
-              {stopping ? "Stopping…" : "Stop"}</button>
-          : <button type="submit" disabled={busy || !!open || readOnly || !input.trim()}>Send</button>}
-      </form>
+      <div className="message-dock">
+        <MessageBox value={input} onChange={setInput} onSend={() => send()} onStop={stop} inputRef={inputRef}
+          canSend={!!input.trim() && !busy && !open && !readOnly} busy={busy && !open} stopping={stopping}
+          locked={open ? "Approve or reject the Change Set above to continue." : readOnly ? "Read-only: another Session is active on this Project." : null}
+          placeholder={project ? "Message the Lead" : "Describe the device you want to build"} />
+      </div>
       </div>
       <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
         onLatest={() => setPicked(null)} />
