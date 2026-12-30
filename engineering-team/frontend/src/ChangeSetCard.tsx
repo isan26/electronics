@@ -18,7 +18,7 @@ export type ChangeSetItem = { kind: "changes"; id: string; message: string; chan
 const LETTER = { add: "A", change: "M", delete: "D" } as const;
 const ACTION = { add: "added", change: "changed", delete: "deleted" } as const;
 
-// A Change Set in the chat: its state, QA and verification badges, one row per file (click to
+// A Change Set in the Session: its state, QA and verification badges, one row per file (click to
 // open its diff; a preview is opened from its row) and, while it waits, the reason field with
 // Reject and Approve in the footer.
 export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason, onReason, onDecide }: {
@@ -26,7 +26,9 @@ export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason,
   reason: string; onReason: (r: string) => void; onDecide: (d: "approved" | "rejected") => void;
 }) {
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
-  const [report, setReport] = useState(false);
+  // The QA report is unfolded while the Change Set waits for a decision, folded after it (unless toggled).
+  const [reportToggled, setReport] = useState<boolean | null>(null);
+  const report = reportToggled ?? card.state === "open";
   const toggle = (path: string, open?: boolean) => setOpenRows((s) => {
     const next = new Set(s);
     if (open ?? !next.has(path)) next.add(path); else next.delete(path);

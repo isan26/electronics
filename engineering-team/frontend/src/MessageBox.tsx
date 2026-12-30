@@ -3,11 +3,11 @@ import { ArrowUp, Lock, Paperclip, Square } from "lucide-react";
 
 const MAX_LINES = 10;
 
-// The message box at the bottom of the chat column: one rounded control with a text area that grows
+// The message box at the bottom of the conversation: one rounded control with a text area that grows
 // from one line to about ten, then scrolls; an attach button, the hint and a round send button that
 // turns into Stop while the Crew works. `locked` replaces it with a note saying why it can't be used.
 export default function MessageBox({ value, onChange, onSend, onStop, canSend, busy, stopping, locked,
-  placeholder, inputRef, onAttach, onPaste, above, hint }: {
+  placeholder, inputRef, onAttach, onPaste, above, count }: {
   value: string;
   onChange: (text: string) => void;
   onSend: () => void;
@@ -21,7 +21,7 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
   onAttach?: () => void; // no handler yet: the attach button is a disabled placeholder
   onPaste?: (files: File[]) => void; // files pasted into the text area (e.g. a screenshot)
   above?: ReactNode; // shown above the text, inside the box (pending Attachments)
-  hint?: string; // replaces the keyboard hint (e.g. "3 of 10 files")
+  count?: string; // shown before the keyboard hint (e.g. "3 of 10 Attachments")
 }) {
   useLayoutEffect(() => {
     const t = inputRef.current;
@@ -59,9 +59,9 @@ export default function MessageBox({ value, onChange, onSend, onStop, canSend, b
           }
         }} />
       <div className="message-box-row">
-        <button type="button" className="attach" aria-label="Attach files" title="Attach files"
+        <button type="button" className="attach" aria-label="Add Attachments" title="Add Attachments"
           onClick={onAttach} disabled={!onAttach}><Paperclip size={18} aria-hidden="true" /></button>
-        <span className="hint">{hint ?? "Enter to send · Shift+Enter for a new line"}</span>
+        <span className="hint">{count && `${count} · `}Enter to send · Shift+Enter for a new line</span>
         {busy
           ? <button type="button" className="send stop" aria-label="Stop" title="Stop" onClick={onStop}
               disabled={stopping} aria-busy={stopping}><Square size={13} fill="currentColor" aria-hidden="true" /></button>

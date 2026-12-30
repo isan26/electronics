@@ -3,7 +3,7 @@
 **What to build:** Attachments work in the first Session of a new Project:
 - **Before the Project exists** they are stored in the draft's temporary area.
 - **On approving the scaffold** they move into the new Project's `.crew/attachments/<session id>/`, and stay shown and openable in that Session.
-- **On rejecting or abandoning the draft** its Attachments are deleted with it.
+- **When the draft ends** (the user leaves it, the app stops, or the next start after a killed app) its Attachments are deleted with it. A rejected scaffold keeps them: the draft goes on. (Changed by the code review.)
 
 See the spec: `.scratch/engineering-team/spec-ui-polish-attachments.md`, stories 59 and 60.
 
@@ -13,8 +13,8 @@ See the spec: `.scratch/engineering-team/spec-ui-polish-attachments.md`, stories
 
 - [x] Uploads in a new-Project Session are stored in the draft's temporary area and served from there.
 - [x] Adopting the scaffold moves them into the Project's attachments folder. The Session's Attachment records and the read endpoint keep working afterwards.
-- [x] Rejecting or abandoning the draft deletes them.
-- [x] Offline API tests cover the move on adoption and the drop on reject.
+- [x] Ending (leaving or abandoning) the draft deletes them; rejecting the scaffold keeps them.
+- [x] Offline API tests cover the move on adoption, keeping them on reject and the drop when the draft ends.
 - [x] All tests pass.
 
 ## Comments
@@ -56,3 +56,22 @@ is redirected to the test's folder through `tempfile.tempdir`, so the tests can 
 
 The first test already passed with ticket 25's code and is kept to pin that behaviour.
 `uv run pytest`: 126 passed.
+
+**Code review fixes**
+
+- **Reject keeps them.** A rejected scaffold no longer drops the draft's Attachments, takes their records
+  off the messages or leaves the Lead the "attach them again" note: the draft goes on with them, so a later
+  approved scaffold moves them into the Project (story 59). `_drop_draft_attachments` and `_decide`'s
+  `on_rejected` are gone, and with them the dead-chips problem noted above.
+- **The draft ends when the user leaves it.** New `DELETE /api/sessions/{id}`: for a draft it ends the
+  Session (`Session.end_draft`: Stop, then `ScaffoldWorkspace.discard()` drops the staged scaffold and the
+  Attachments; if a reply still holds the Session, on its release); a Session with a Project gets 409. The
+  frontend calls it (`keepalive`) when it leaves a draft: back to the picker, closing the tab (`pagehide`), or
+  showing another Session. After adoption the frontend forgets the draft id, and the server refuses anyway.
+- **Startup sweep.** At startup the lifespan removes every `engineering-team-attach-*` folder in the temp
+  folder (`scaffold.sweep_draft_attachments`), left by a killed app. Caveat: two apps sharing one temp folder
+  would sweep each other's drafts. App shutdown still ends every draft.
+- **Tests.** `tests/test_draft_attachments.py`: the reject test now checks that the files, records and read
+  endpoint survive a reject, the Lead still reads the sketch, and a second approved scaffold moves them. New:
+  leaving a draft (204, temp folders gone, 404 after), a Project Session can't be dropped (409), startup sweep
+  (another temp folder is left alone). `uv run pytest`: 149 passed.

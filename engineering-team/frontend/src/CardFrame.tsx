@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-// The card style shared by the chat's Question and Change Set cards: a header with an icon, a
+// The card style shared by the Session's Question and Change Set cards: a header with an icon, a
 // title, optional muted meta text and a status on the right; a body; and an optional footer whose
 // buttons sit on the right (a `.card-note` child is pushed to the left).
 export default function CardFrame({ icon, title, meta, status, footer, label, className, children }: {

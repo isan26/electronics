@@ -11,7 +11,7 @@ import QuestionCard, { type Question } from "./QuestionCard";
 import ChangeSetCard, { type Change, type ChangeSetItem, type GitFile, type Verification } from "./ChangeSetCard";
 import { LeadReply, UserMessage } from "./Messages";
 import { PendingChip } from "./AttachmentChip";
-import { ACCEPT, MAX_FILES, attachmentUrl, kindOf, pastedName, refusal, upload, type Attachment, type Pending } from "./attachments";
+import { ACCEPT, MAX_PER_MESSAGE, attachmentUrl, kindOf, pastedName, refusal, upload, type Attachment, type Pending } from "./attachments";
 import CrewPanel, { crewReducer, emptyCrew, fromSaved, type CrewState, type SavedCrew } from "./CrewPanel";
 
 type Item =
@@ -56,7 +56,21 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
 
+  // A new-Project draft ends when the user leaves it: the server drops it with its Attachments.
+  const draftRef = useRef<string | null>(null);
+  const leaveDraft = () => {
+    const id = draftRef.current;
+    draftRef.current = null;
+    if (id) fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }).catch(() => {});
+  };
+  useEffect(() => {
+    window.addEventListener("pagehide", leaveDraft);
+    return () => { window.removeEventListener("pagehide", leaveDraft); leaveDraft(); };
+  }, []);
+
   function show(v: View) {
+    if (draftRef.current !== v.id) leaveDraft();
+    if (v.project_id === null) draftRef.current = v.id;
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     setReadOnly(v.read_only);
     setCreated(v.created);
@@ -106,6 +120,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
             if (event.name === "change_set_applied") {
               const p = (event.value as { project?: ProjectRef }).project;
               if (p) {
+                draftRef.current = null; // the draft became the new Project's Session
                 setProject(p);
                 fetch(`/api/projects/${encodeURIComponent(p.id)}/sessions`).then(json).then((d) => setPast(d.sessions)).catch(() => {});
               }
@@ -330,7 +345,7 @@ export default function Session({ project: initial, onBack, onWorkshop }:
                 onRemove={() => setPending((ps) => ps.filter((x) => x.key !== p.key))} />)}
             </div>
           )}
-          hint={pending.length ? `${pending.length} of ${MAX_FILES} files` : undefined}
+          count={pending.length ? `${pending.length} of ${MAX_PER_MESSAGE} Attachments` : undefined}
           canSend={(!!input.trim() || pending.length > 0) && !uploading && !busy && !open && !readOnly} busy={busy && !open} stopping={stopping}
           locked={open ? "Approve or reject the Change Set above to continue." : readOnly ? "Read-only: another Session is active on this Project." : null}
           placeholder={project ? "Message the Lead" : "Describe the device you want to build"} />

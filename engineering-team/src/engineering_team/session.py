@@ -21,9 +21,8 @@ from crewai.hooks.tool_hooks import ToolCallHookContext
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
-from .attachments import (AttachmentStore, assignment_block, find as find_attachment, input_files,
-                          names as attachment_names, native_files_available, pick, prompt_block,
-                          sent_attachments)
+from .attachments import (AttachmentStore, assignment_block, attachment_names, input_files,
+                          native_files_available, prompt_block)
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
@@ -147,22 +146,18 @@ class CopyAttachment(_WorkspaceTool):
         "the user approves the whole Change Set."
     )
     args_schema: type[BaseModel] = _CopyArgs
-    _store: AttachmentStore | None = PrivateAttr()
-    _records: Callable[[], list[dict]] = PrivateAttr()
+    _store: AttachmentStore = PrivateAttr()
 
-    def __init__(self, ws: ProjectWorkspace, store: AttachmentStore | None, records: Callable[[], list[dict]],
-                 **kw: Any):
+    def __init__(self, ws: ProjectWorkspace, store: AttachmentStore, **kw: Any):
         super().__init__(ws, **kw)
         self._store = store
-        self._records = records  # the Session's Attachments so far, oldest first
 
     def _run(self, attachment: str, path: str) -> str:
-        rec = find_attachment(self._records(), attachment)
-        if rec is None or self._store is None:
-            known = attachment_names(self._records()) or "none"
-            return f"Refused: no Attachment named {attachment!r} in this Session (Attachments: {known})"
-        src = self._store.path(rec)
-        return self._guard(lambda: ChangeSet(self._ws).propose_copy(path, src, rec["name"], rec.get("kind", "text")))
+        store = self._store
+        rec = store.find(attachment)
+        if rec is None:
+            return f"Refused: {store.unknown_note([attachment])}"
+        return self._guard(lambda: ChangeSet(self._ws).propose_copy(path, store.path(rec), rec["name"], rec["kind"]))
 
 
 # -- path guard and stop hooks -------------------------------------------------
@@ -243,10 +238,9 @@ def history_line(m: dict) -> str:
 
 def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
-    transcript: list[dict] | None = None, new_project: bool = False, cad: Any = None,
+    transcript: list[dict] | None = None, *, attachments: AttachmentStore, new_project: bool = False, cad: Any = None,
     kicad: Any = None, verifier: Any = None, cancel: threading.Event | None = None,
     questions: ReplyQuestions | None = None, open_questions: list[dict] | None = None,
-    attachments: AttachmentStore | None = None, turn_attachments: list[dict] | None = None,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -255,15 +249,14 @@ def make_session_flow(
     `questions` collects the Questions raised during the current reply (cleared as each starts).
     `open_questions` is the Session's persisted list of unanswered Questions (kept by the app):
     the Lead's next turn gets them marked UNANSWERED, with the re-ask rule.
-    `attachments` is the Session's AttachmentStore and `turn_attachments` the records of the
-    message being answered (set by the app before each turn): the Lead's prompt lists every
-    Attachment of the Session and includes the text ones (see attachments.prompt_block)."""
+    `attachments` is the Session's AttachmentStore, whose `current` the app sets before each turn:
+    the Lead's prompt lists every Attachment of the Session and includes the text ones (see
+    attachments.prompt_block)."""
     cancel = cancel if cancel is not None else threading.Event()
     questions = questions if questions is not None else ReplyQuestions()
     notes = notes if notes is not None else []
     transcript = transcript if transcript is not None else []
     open_questions = open_questions if open_questions is not None else []
-    turn_attachments = turn_attachments if turn_attachments is not None else []
     install_path_guard()
 
     @ConversationConfig(system_prompt="", trace_scope="turn")
@@ -294,12 +287,9 @@ def make_session_flow(
                 registered.append(str(agent.id))
                 return agent
 
-            def session_attachments() -> list[dict]:
-                return sent_attachments([*transcript, {"attachments": list(turn_attachments)}])
-
             def tools_for(key: str) -> list[BaseTool]:
                 tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws),
-                                         CopyAttachment(ws, attachments, session_attachments)]
+                                         CopyAttachment(ws, attachments)]
                 if key == "research":
                     tools += [WebSearch(model=model_for("Research")), FetchPage()]
                 if key != "qa":  # QA reviews the Change Set; it has no one to ask
@@ -320,9 +310,9 @@ def make_session_flow(
                 if cancel.is_set():
                     return STOPPED_NOTE
                 # Only the Attachments the Lead names for this Assignment reach the Specialist.
-                picked, unknown = pick(session_attachments(), wanted)
+                picked, unknown = attachments.pick(wanted)
                 native = native_files_available()
-                files = input_files(attachments, picked) if native and attachments is not None else {}
+                files = input_files(attachments, picked, native)
                 if block := assignment_block(attachments, picked, native=native):
                     task = f"{task}\n\n{block}"
                 kickoff = {"input_files": files} if files else {}
@@ -330,9 +320,7 @@ def make_session_flow(
                 def answer(raw: str) -> str:
                     raw = waiting(key, raw)
                     if unknown:
-                        known = attachment_names(session_attachments()) or "none"
-                        raw += (f"\n\n[Not passed to {SPECIALISTS[key].role}: no Attachment named "
-                                f"{', '.join(map(repr, unknown))} in this Session (Attachments: {known}).]")
+                        raw += f"\n\n[Not passed to {SPECIALISTS[key].role}: {attachments.unknown_note(unknown)}.]"
                     return raw
                 if waiting_on and key != "qa":  # the answer reaches the work
                     task += ("\n\nOpen Questions from the previous reply:\n"
@@ -355,7 +343,7 @@ def make_session_flow(
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
                 return answer(agent.kickoff(task, **kickoff).raw)
 
-            lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments, session_attachments),
+            lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments),
                           DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),
                           RaiseQuestion(questions, "Lead")]
             if new_project:
@@ -374,9 +362,8 @@ def make_session_flow(
                 history = "\n".join(history_line(m) for m in transcript)
                 prompt = self.state.current_user_message or ""
                 native = native_files_available()  # else the Fallback: pypdf text, images by name
-                current = list(turn_attachments)
-                files = input_files(attachments, current) if native and attachments is not None else {}
-                if block := prompt_block(attachments, sent_attachments(transcript), current, native=native):
+                files = input_files(attachments, attachments.current, native)
+                if block := prompt_block(attachments, native=native):
                     prompt = f"{prompt}\n\n{block}"
                 if not new_project and ws.read_optional("AGENTS.md") is None:
                     prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
@@ -517,9 +504,8 @@ def propose_memory(ws: ProjectWorkspace, llm_factory: LlmFactory, user: str, rep
 
 
 class Session:
-    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, cancel: threading.Event | None = None,
-                 questions: ReplyQuestions | None = None, attachments: AttachmentStore | None = None,
-                 turn_attachments: list[dict] | None = None):
+    def __init__(self, record: Any, flow: Flow, ws: ProjectWorkspace, attachments: AttachmentStore,
+                 cancel: threading.Event | None = None, questions: ReplyQuestions | None = None):
         self.record = record  # SessionRecord: persisted messages, notes, approval
         self.id = record.id
         self.project_id = record.project_id
@@ -531,9 +517,29 @@ class Session:
         self.questions = questions if questions is not None else ReplyQuestions()  # shared with the Flow
         self.running = False  # a reply is streaming (Stop applies)
         self.draining = False  # a stopped reply's last in-flight call is still finishing
-        self.attachments = attachments  # the Session's AttachmentStore (uploads)
-        # the Attachment records of the message being answered; shared with the Flow
-        self.turn_attachments: list[dict] = turn_attachments if turn_attachments is not None else []
+        self.attachments = attachments  # the Session's Attachments; shared with the Flow
+
+        self.ended = False  # a draft the user left while a reply was running: dropped on release
+
+    @property
+    def is_draft(self) -> bool:
+        """A new-Project Session whose scaffold isn't applied yet (its workspace is temporary)."""
+        from .scaffold import ScaffoldWorkspace
+        return isinstance(self.ws, ScaffoldWorkspace)
+
+    def end_draft(self) -> None:
+        """The draft ends (left by the user, or the app stops): stop its reply and drop its staged
+        scaffold and Attachments, now or, if a reply holds the Session, once it releases it."""
+        self.cancel.set()
+        self.ended = True
+        if self.lock.acquire(blocking=False):
+            self.release()
+
+    def release(self) -> None:
+        """Release the Session after a reply or a decision; drops a draft that ended meanwhile."""
+        if self.ended:
+            self.ws.discard()
+        self.lock.release()
 
     @property
     def interrupt_id(self) -> str | None:

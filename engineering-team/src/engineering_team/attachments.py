@@ -1,10 +1,11 @@
 """Attachments: files the user adds to a message as context for the Crew.
 
 A Session's Attachments are stored in its Project's `.crew/attachments/<session id>/` (git-ignored
-by a repository-wide rule): `<id>.json` holds the record and `<id>/<name>` the file. A record is
-``{id, name, media_type, size, kind}`` with kind ``text``, ``pdf`` or ``image``.
+by a repository-wide rule): `<id>.json` holds the record and `<id>/<name>` the file. A record is an
+`Attachment`: ``{id, name, media_type, size, kind}`` with kind ``text``, ``pdf`` or ``image``.
+Application code stores them without approval; no agent writes them (see ADR 0001).
 
-An uploaded Attachment belongs to the Session; it becomes part of the conversation when a message
+A stored Attachment belongs to the Session; it becomes part of the conversation when a message
 refers to it by id (the saved user message carries the records). The Lead's prompt lists every
 Attachment sent in the Session and includes the text ones as fenced text (see `prompt_block`).
 """
@@ -14,11 +15,11 @@ import json
 import re
 import uuid
 from pathlib import Path
-from typing import BinaryIO, Iterable
+from typing import BinaryIO, Iterable, Literal, TypedDict
 
 ATTACHMENTS = ".crew/attachments"
-MAX_BYTES = 20 * 1024 * 1024  # per file
-MAX_PER_MESSAGE = 10
+MAX_BYTES = 20 * 1024 * 1024  # per Attachment
+MAX_PER_MESSAGE = 10  # the frontend's attachments.ts has the same limits
 TEXT_CAP = 30_000  # characters of one text Attachment in the Lead's prompt
 TEXT_BUDGET = 100_000  # characters of all text Attachments in one prompt
 
@@ -34,14 +35,51 @@ TEXT_TYPES = {
 }
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
                ".gif": "image/gif"}
+# Every accepted extension -> (kind, media type). frontend/src/attachments.ts keeps the same list
+# (tests/test_attachments.py checks they match).
+EXTENSIONS: dict[str, tuple[str, str]] = {**{e: ("text", m) for e, m in TEXT_TYPES.items()},
+                                          ".pdf": ("pdf", "application/pdf"),
+                                          **{e: ("image", m) for e, m in IMAGE_TYPES.items()}}
 _MAGIC = {"image/png": (b"\x89PNG\r\n\x1a\n",), "image/jpeg": (b"\xff\xd8\xff",),
           "image/gif": (b"GIF87a", b"GIF89a"), "application/pdf": (b"%PDF-",)}
 ACCEPTED = "text and code files, PDFs and images (PNG, JPEG, WebP, GIF)"
 _ID = re.compile(r"[0-9a-f]{32}")
 
 
+Kind = Literal["text", "pdf", "image"]
+
+
+class Attachment(TypedDict):
+    """An Attachment's record, as stored, saved with its message and returned by the Web API."""
+    id: str
+    name: str
+    media_type: str
+    size: int
+    kind: Kind
+
+
+def is_text(rec: dict) -> bool:
+    """Whether an Attachment (or a record of one, e.g. a Change Set origin) is text, which goes into
+    prompts as fenced text; the others (PDFs and images) are passed to the model as files."""
+    return rec["kind"] == "text"
+
+
 class AttachmentRefused(ValueError):
-    """Why a file can't be attached, or a message's Attachments can't be sent; names the file."""
+    """Why a file can't be attached, or a message's Attachments can't be sent; names the file.
+    `status` is the HTTP status the Web API answers with."""
+    status = 422
+
+
+class TooBig(AttachmentRefused):
+    status = 413
+
+
+class NotAccepted(AttachmentRefused):
+    status = 415
+
+
+def _too_big(name: str) -> TooBig:
+    return TooBig(f"“{name}” is over 20 MB, the limit for one Attachment.")
 
 
 def safe_name(name: str | None) -> str:
@@ -54,24 +92,19 @@ def safe_name(name: str | None) -> str:
     return base
 
 
-def classify(name: str, data: bytes) -> tuple[str, str]:
+def classify(name: str, data: bytes) -> tuple[Kind, str]:
     """(kind, media type) of a file, by its extension checked against its content."""
     ext = Path(name.lower()).suffix
-    if ext == ".pdf":
-        kind, media = "pdf", "application/pdf"
-    elif ext in IMAGE_TYPES:
-        kind, media = "image", IMAGE_TYPES[ext]
-    elif ext in TEXT_TYPES:
-        kind, media = "text", TEXT_TYPES[ext]
-    else:
-        raise AttachmentRefused(f"“{name}” can't be attached: only {ACCEPTED} are accepted.")
+    if ext not in EXTENSIONS:
+        raise NotAccepted(f"“{name}” can't be attached: only {ACCEPTED} are accepted.")
+    kind, media = EXTENSIONS[ext]
     if kind == "text":
         try:
             if b"\x00" in data:
                 raise UnicodeDecodeError("utf-8", data, 0, 1, "NUL byte")
             data.decode("utf-8-sig")
         except UnicodeDecodeError:
-            raise AttachmentRefused(f"“{name}” can't be attached: it isn't a text file.") from None
+            raise NotAccepted(f"“{name}” can't be attached: it isn't a text file.") from None
         return kind, media
     if media == "image/webp":
         ok = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
@@ -79,7 +112,7 @@ def classify(name: str, data: bytes) -> tuple[str, str]:
         ok = data.startswith(_MAGIC[media])
     if not ok:
         what = "a PDF" if kind == "pdf" else f"a {ext.lstrip('.').upper()} image"
-        raise AttachmentRefused(f"“{name}” can't be attached: it isn't {what}.")
+        raise NotAccepted(f"“{name}” can't be attached: it isn't {what}.")
     return kind, media
 
 
@@ -89,39 +122,43 @@ def read_limited(f: BinaryIO, name: str) -> bytes:
     while chunk := f.read(1024 * 1024):
         size += len(chunk)
         if size > MAX_BYTES:
-            raise AttachmentRefused(f"“{name}” is over 20 MB, the limit for one file.")
+            raise _too_big(name)
         chunks.append(chunk)
     return b"".join(chunks)
 
 
 class AttachmentStore:
-    """One Session's Attachments, in `dir`."""
+    """One Session's Attachments: the files in `dir`, the records its saved `messages` carried, and
+    `current`, the records of the message being answered (set by the app before each reply)."""
 
-    def __init__(self, dir: Path):
+    def __init__(self, dir: Path, messages: list[dict] | None = None):
         self.dir = Path(dir)
+        self.messages = messages if messages is not None else []
+        self.current: list[Attachment] = []
 
-    def add(self, name: str, data: bytes) -> dict:
+    def add(self, name: str, data: bytes) -> Attachment:
         name = safe_name(name)
         if len(data) > MAX_BYTES:
-            raise AttachmentRefused(f"“{name}” is over 20 MB, the limit for one file.")
+            raise _too_big(name)
         kind, media = classify(name, data)
-        rec = {"id": uuid.uuid4().hex, "name": name, "media_type": media, "size": len(data), "kind": kind}
+        rec: Attachment = {"id": uuid.uuid4().hex, "name": name, "media_type": media, "size": len(data),
+                           "kind": kind}
         f = self.dir / rec["id"] / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
         (self.dir / f"{rec['id']}.json").write_text(json.dumps(rec), encoding="utf-8")
         return rec
 
-    def get(self, attachment_id: str) -> dict | None:
+    def get(self, attachment_id: str) -> Attachment | None:
         if not _ID.fullmatch(attachment_id or ""):
             return None
         f = self.dir / f"{attachment_id}.json"
         return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
-    def path(self, rec: dict) -> Path:
+    def path(self, rec: Attachment) -> Path:
         return self.dir / rec["id"] / rec["name"]
 
-    def resolve(self, ids: object) -> list[dict]:
+    def resolve(self, ids: object) -> list[Attachment]:
         """The records a message refers to, or AttachmentRefused (bad shape, too many, unknown)."""
         if ids is None:
             return []
@@ -138,21 +175,60 @@ class AttachmentStore:
             out.append(rec)
         return out
 
-    def text(self, rec: dict) -> str:
+    def text(self, rec: Attachment) -> str:
         return self.path(rec).read_bytes().decode("utf-8-sig", errors="replace")
 
+    def earlier(self) -> list[Attachment]:
+        """Every Attachment the saved user messages carried, in order, each once."""
+        return _each_once(a for m in self.messages for a in m.get("attachments") or [])
 
-def sent_attachments(messages: Iterable[dict]) -> list[dict]:
-    """Every Attachment the user's messages carried, in order, each once."""
-    seen: dict[str, dict] = {}
-    for m in messages:
-        for a in m.get("attachments") or []:
-            seen.setdefault(a["id"], a)
+    def sent(self) -> list[Attachment]:
+        """The Session's Attachments so far: the earlier ones, then the current message's."""
+        return _each_once([*self.earlier(), *self.current])
+
+    def find(self, name: str) -> Attachment | None:
+        """The Session's Attachment called `name` (the newest when several share it; exact name
+        first, then ignoring case)."""
+        records, name = self.sent(), (name or "").strip()
+        for same in (lambda r: r["name"] == name, lambda r: r["name"].casefold() == name.casefold()):
+            rec = next((r for r in reversed(records) if same(r)), None)
+            if rec is not None:
+                return rec
+        return None
+
+    def pick(self, wanted: Iterable[str]) -> tuple[list[Attachment], list[str]]:
+        """(the Session's Attachments named in `wanted`, each once; the names that match none)."""
+        picked: dict[str, Attachment] = {}
+        unknown: list[str] = []
+        for name in wanted:
+            rec = self.find(name)
+            if rec is None:
+                unknown.append(name)
+            else:
+                picked.setdefault(rec["id"], rec)
+        return list(picked.values()), unknown
+
+    def unknown_note(self, unknown: list[str]) -> str:
+        """Tells the Lead which names match none of the Session's Attachments, and which exist."""
+        return (f"no Attachment named {', '.join(map(repr, unknown))} in this Session "
+                f"(Attachments: {attachment_names(self.sent()) or 'none'})")
+
+
+def _each_once(records: Iterable[Attachment]) -> list[Attachment]:
+    seen: dict[str, Attachment] = {}
+    for a in records:
+        seen.setdefault(a["id"], a)
     return list(seen.values())
 
 
-def names(records: Iterable[dict]) -> str:
+def attachment_names(records: Iterable[dict]) -> str:
+    """Attachment names for a line of text: "a.pdf, b.png"."""
     return ", ".join(a["name"] for a in records)
+
+
+def message_label(content: str, attachments: Iterable[dict] | None) -> str:
+    """What names a user message (e.g. a Session's title): its text, else its Attachments' names."""
+    return content.strip() or attachment_names(attachments or [])
 
 
 def _fence(text: str) -> str:
@@ -174,13 +250,16 @@ def native_files_available() -> bool:
     return True
 
 
-def input_files(store: AttachmentStore, records: Iterable[dict]) -> dict:
+def input_files(store: AttachmentStore, records: Iterable[Attachment], native: bool) -> dict:
     """The PDFs and images among `records`, as crewai `input_files` keyed by Attachment name
-    (the key is the name the model sees; a repeated name gets " (2)", " (3)"…)."""
+    (the key is the name the model sees; a repeated name gets " (2)", " (3)"…). Empty without
+    `native` (the Fallback)."""
+    if not native:
+        return {}
     from crewai_files import FileBytes, ImageFile, PDFFile
     out: dict = {}
     for a in records:
-        if a["kind"] not in ("pdf", "image"):
+        if is_text(a):
             continue
         try:
             data = store.path(a).read_bytes()
@@ -203,16 +282,26 @@ def pdf_text(path: Path) -> str:
     return "\n\n".join((page.extract_text() or "").strip() for page in reader.pages).strip()
 
 
-def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: list[dict],
-                 native: bool = True) -> str:
-    """The Lead's view of the Session's Attachments: all listed by name and kind, text ones fenced
-    (each capped at TEXT_CAP, all together at TEXT_BUDGET).
+def _fallback_notes(files: list[Attachment], who: str, if_needed: str) -> list[str]:
+    """Without native files: how PDFs and images reach `who` ("the Crew" or "you")."""
+    lines = []
+    if any(a["kind"] == "pdf" for a in files):
+        lines.append("PDFs are included as text extracted from them: tables, drawings and layout may be lost.")
+    if any(a["kind"] == "image" for a in files):
+        lines.append(f"Images are listed by name only: {who} can't see them, because file processing isn't "
+                     f"available. {if_needed}")
+    return lines
+
+
+def prompt_block(store: AttachmentStore, native: bool = True) -> str:
+    """The Lead's view of the Session's Attachments, earlier ones and the current message's: all
+    listed by name and kind, text ones fenced (each capped at TEXT_CAP, all together at TEXT_BUDGET).
 
     With `native`, the current message's PDFs and images are passed as files (see input_files) and
     earlier ones are listed by name only. Without it (the Fallback), PDFs are included as text
     extracted with pypdf and images are listed with a note that the Crew can't see them."""
-    current_ids = {a["id"] for a in current}
-    every = [a for a in earlier if a["id"] not in current_ids] + list(current)
+    current_ids = {a["id"] for a in store.current}
+    every = [a for a in store.earlier() if a["id"] not in current_ids] + list(store.current)
     if not every:
         return ""
     lines = ["## Attachments in this Session",
@@ -220,75 +309,43 @@ def prompt_block(store: AttachmentStore | None, earlier: list[dict], current: li
     for a in every:
         when = "this message" if a["id"] in current_ids else "an earlier message"
         lines.append(f"- {a['name']} ({a['kind']}, {_size(a['size'])}; from {when})")
-    files = [a for a in every if a["kind"] != "text"]
+    files = [a for a in every if not is_text(a)]
     if native:
         if any(a["id"] in current_ids for a in files):
             lines.append("The PDFs and images of this message are attached to it, so you can read and see them.")
         if any(a["id"] not in current_ids for a in files):
             lines.append("PDFs and images from earlier messages are not attached again: they are listed by name only.")
     else:
-        if any(a["kind"] == "pdf" for a in files):
-            lines.append("PDFs are included as text extracted from them: tables, drawings and layout may be lost.")
-        if any(a["kind"] == "image" for a in files):
-            lines.append("Images are listed by name only: the Crew can't see them, because file processing isn't "
-                         "available. If the user asks about one, say so and ask them to describe it.")
+        lines += _fallback_notes(files, "the Crew", "If the user asks about one, say so and ask them to describe it.")
     lines.append("To give a Specialist some of them, name them in delegate_to_specialist's attachments (any "
                  "Attachment of this Session, earlier ones included): only the named ones are passed to it.")
     return "\n".join(lines + _contents(store, every, native))
 
 
-def find(records: list[dict], name: str) -> dict | None:
-    """The Session's Attachment called `name` (the newest when several share it; exact name first,
-    then ignoring case)."""
-    name = (name or "").strip()
-    for same in (lambda r: r["name"] == name, lambda r: r["name"].casefold() == name.casefold()):
-        rec = next((r for r in reversed(records) if same(r)), None)
-        if rec is not None:
-            return rec
-    return None
-
-
-def pick(records: list[dict], wanted: Iterable[str]) -> tuple[list[dict], list[str]]:
-    """(the records named in `wanted`, each once; the names that match no Attachment)."""
-    picked: dict[str, dict] = {}
-    unknown: list[str] = []
-    for name in wanted:
-        rec = find(records, name)
-        if rec is None:
-            unknown.append(name)
-        else:
-            picked.setdefault(rec["id"], rec)
-    return list(picked.values()), unknown
-
-
-def assignment_block(store: AttachmentStore | None, picked: list[dict], native: bool = True) -> str:
+def assignment_block(store: AttachmentStore, picked: list[Attachment], native: bool = True) -> str:
     """A Specialist's view of the Attachments its Assignment names: listed, text ones fenced; with
     `native` the PDFs and images are attached as files, else the Fallback as in prompt_block."""
     if not picked:
         return ""
     lines = ["## Attachments for this Assignment", "Files the user attached that the Lead passed to you."]
     lines += [f"- {a['name']} ({a['kind']}, {_size(a['size'])})" for a in picked]
-    files = [a for a in picked if a["kind"] != "text"]
+    files = [a for a in picked if not is_text(a)]
     if files and native:
         lines.append("The PDFs and images are attached, so you can read and see them.")
     elif files:
-        if any(a["kind"] == "pdf" for a in files):
-            lines.append("PDFs are included as text extracted from them: tables, drawings and layout may be lost.")
-        if any(a["kind"] == "image" for a in files):
-            lines.append("Images are listed by name only: you can't see them, because file processing isn't "
-                         "available. Say so if the Assignment depends on one.")
+        lines += _fallback_notes(files, "you", "Say so if the Assignment depends on one.")
     return "\n".join(lines + _contents(store, picked, native))
 
 
-def _contents(store: AttachmentStore | None, every: list[dict], native: bool) -> list[str]:
+def _contents(store: AttachmentStore, every: list[Attachment], native: bool) -> list[str]:
     """The text Attachments (and, without `native`, the PDFs' text) fenced, under the caps."""
     lines: list[str] = []
     budget = TEXT_BUDGET
     for a in every:
-        if store is None or not (a["kind"] == "text" or (a["kind"] == "pdf" and not native)):
+        if not (is_text(a) or (a["kind"] == "pdf" and not native)):
             continue
         try:
-            text = store.text(a) if a["kind"] == "text" else pdf_text(store.path(a))
+            text = store.text(a) if is_text(a) else pdf_text(store.path(a))
         except OSError:
             lines.append(f"\n### {a['name']}\n\n[The file of this Attachment is missing.]")
             continue

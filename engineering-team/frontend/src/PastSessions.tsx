@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 import IconButton from "./IconButton";
 
-export type Summary = { id: string; created: string; title: string | null; active: boolean; read_only: boolean };
+export type Summary = { id: string; project_id: string | null; created: string; title: string | null; active: boolean; read_only: boolean };
 
 // The Past Sessions icon button and its menu; Escape or a click outside closes it.
 export default function PastSessions({ sessions, current, onPick }:

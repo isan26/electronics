@@ -14,9 +14,26 @@ import json
 import re
 from pathlib import Path
 
+from .attachments import attachment_names, message_label
+
 SESSIONS = ".crew/sessions"
 HISTORY = ".crew/history"
 MEMORY = ".crew/memory.md"
+
+
+def new_message(role: str, content: str, crew: dict | None = None, stopped: bool = False,
+                questions: list[dict] | None = None, attachments: list[dict] | None = None) -> dict:
+    """A saved message: its role and content, and only the extras it has (see SessionRecord.append)."""
+    msg: dict = {"role": role, "content": content}
+    if crew is not None:
+        msg["crew"] = crew
+    if stopped:
+        msg["stopped"] = True
+    if questions:
+        msg["questions"] = questions
+    if attachments:
+        msg["attachments"] = attachments
+    return msg
 
 
 def _slug(text: str) -> str:
@@ -95,12 +112,14 @@ class SessionRecord:
 
     # history
     def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False,
-               questions: list[dict] | None = None, attachments: list[dict] | None = None) -> None:
+               questions: list[dict] | None = None, attachments: list[dict] | None = None,
+               at: str | None = None) -> None:
         """Record one message in the Session state and its History file.
 
         A Lead reply may carry ``crew``: its Assignments ({lead_calls, assignments}) for the
         Crew panel. Messages saved before Assignments were kept simply have no ``crew``.
-        Each message records the time it was saved (``at``, local ISO time).
+        Each message records the time it was saved (``at``, local ISO time; given when an earlier
+        message is copied over, e.g. a draft's on adoption).
         A reply the user stopped is saved with ``stopped: True``. A reply that raised Questions
         carries ``questions``: [{number, text, asked_by, default}] (default may be None).
         A user message may carry ``attachments``: its Attachment records (see attachments.py);
@@ -108,29 +127,21 @@ class SessionRecord:
         """
         if self.data["history_file"] is None:
             day = dt.date.today().isoformat()
-            label = content.strip() or ", ".join(a["name"] for a in attachments or [])
+            label = message_label(content, attachments)
             name = f"{day}-{_slug(label)}-{self.id[:6]}.md"
             self.data["history_file"] = name
             self.data["title"] = label.splitlines()[0][:80] if label else "Session"
             hist = self.project_root / HISTORY / name
             hist.parent.mkdir(parents=True, exist_ok=True)
             hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
-        msg = {"role": role, "content": content, "at": dt.datetime.now().isoformat(timespec="seconds")}
-        if crew is not None:
-            msg["crew"] = crew
-        if stopped:
-            msg["stopped"] = True
-        if questions:
-            msg["questions"] = questions
-        if attachments:
-            msg["attachments"] = attachments
-        self.messages.append(msg)
+        self.messages.append(new_message(role, content, crew, stopped, questions, attachments)
+                             | {"at": at or dt.datetime.now().isoformat(timespec="seconds")})
         self.save()
         label = "User" if role == "user" else "Crew"
         with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:
             f.write(f"## {label}\n\n" + (f"{content.strip()}\n\n" if content.strip() else ""))
             if attachments:
-                f.write("Attachments: " + ", ".join(a["name"] for a in attachments) + "\n\n")
+                f.write(f"Attachments: {attachment_names(attachments)}\n\n")
             if questions:
                 f.write("Questions:\n\n" + "".join(
                     f"{q['number']}. {q['text']} (asked by {q['asked_by']}"

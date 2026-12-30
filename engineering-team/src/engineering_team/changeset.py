@@ -12,6 +12,7 @@ import subprocess
 import uuid
 from pathlib import Path
 
+from .attachments import is_text
 from .workspace import WORKSHOP_FILE, WORKSHOP_PATH, PathRefused, ProjectWorkspace
 
 STAGING = ".crew/staging"
@@ -90,7 +91,7 @@ class ChangeSet:
         self._set_origin(rel, None)  # new content replaces a copied Attachment
         return f"Staged {entries[rel]} of {rel}. The user will review the Change Set."
 
-    def propose_copy(self, path: str, src: Path, attachment: str, kind: str = "text") -> str:
+    def propose_copy(self, path: str, src: Path, attachment: str, kind: str) -> str:
         """Stage a byte-for-byte copy of an Attachment at `path`, recording where it came from.
         `kind` is the Attachment's ('text' | 'pdf' | 'image'): only a text one gets a text diff."""
         rel, target = self._target(path)
@@ -135,7 +136,7 @@ class ChangeSet:
             new = _text(self.dir / "files" / rel) if action != "delete" else ""
             diff = None
             origin = origins.get(rel) if action != "delete" else None
-            if rel.lower().endswith(BINARY_EXT) or (origin and origin.get("kind") != "text"):
+            if rel.lower().endswith(BINARY_EXT) or (origin and not is_text(origin)):
                 pass
             elif old is not None and new is not None:
                 diff = "".join(difflib.unified_diff(

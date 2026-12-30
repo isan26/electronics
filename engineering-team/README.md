@@ -76,6 +76,10 @@ to Claude natively (CrewAI's `input_files`, from the `crewai[file-processing]` e
 datasheet tables and sees photos and sketches; earlier ones stay listed by name but aren't attached
 again. Image chips show a thumbnail: click it to see the image full size; PDFs open in a new tab.
 
+In a new-Project draft (before its scaffold is approved) Attachments live in a temp folder
+(`engineering-team-attach-*`). They stay across a rejected scaffold and move into the Project when one
+is approved; leaving the draft, stopping the app or (after a killed app) the next start drops them.
+
 <a id="native-files"></a>If the file-processing extra (`crewai-files`) can't be imported, the app
 falls back: PDFs are included as text extracted with pypdf (tables and drawings may be lost), images
 are listed by name with a note that the Crew can't see them, and a banner says so. `uv sync`
@@ -84,7 +88,7 @@ installs the extra; `python-magic` uses the system libmagic when present.
 Per Project, in `<Project>/.crew/`:
 
 - `sessions/<id>.json` — Sessions; `sessions/active` names the active one (earlier ones are read-only)
-- `history/<YYYY-MM-DD>-<slug>.md` — History, written without approval
+- `history/<YYYY-MM-DD>-<slug>.md` — History, written without approval (as are Attachments, see ADR 0001)
 - `memory.md` — Memory; updates are proposed in the Change Set like any other file
 - `staging/` — the pending Change Set, previews and verification outputs
 - `attachments/<session id>/` — the Session's Attachments; git-ignored by the repository's

@@ -120,3 +120,22 @@ Attachments and no text; "3 of 10 files"; `setup.exe` refused naming the file; r
 away; sent message shows its chips and the box clears; a files-only message has chips and no empty
 bubble; reopening the Session still shows them; dragging files shows the overlay and dropping attaches
 the file; no overlay while a Change Set is open.
+
+**Code review fixes**
+
+- **Hint.** With Attachments pending the hint shows the count and the keyboard hint: "3 of 10 Attachments ·
+  Enter to send · Shift+Enter for a new line" (story 19); `MessageBox`'s `hint` prop became `count`.
+- **Whitespace.** The server accepts a whitespace-only message again, as before this branch; only empty text
+  with no Attachments gets 422. (The frontend still trims, as it did.)
+- **Wording.** One wording for the per-message limit on both sides ("a message can have at most 10
+  Attachments"); "the limit for one Attachment" for 20 MB; the attach button is "Add Attachments".
+- **Refactor (no behaviour change).** `AttachmentRefused` carries its HTTP status (`TooBig` 413,
+  `NotAccepted` 415, else 422) instead of the app matching its message. One `EXTENSIONS` table (kind,
+  media type) and `is_text`; a typed `Attachment` record. `AttachmentStore` now also holds the Session's
+  messages and `current` (the message being answered), with `earlier()`, `sent()`, `find()`, `pick()` and
+  `unknown_note()`, so the Lead's prompt, `copy_attachment`, `run_specialist` and the `AssignmentTracker`
+  resolve names one way; it replaces the `attachments`/`turn_attachments` pair passed around.
+  `attachment_names`, `message_label` and `store.new_message` replace repeated joins and message dicts
+  (`_adopt` replays with `rec.append(**m)`). A test checks that `frontend/src/attachments.ts` accepts the same
+  extensions and limits as the server.
+

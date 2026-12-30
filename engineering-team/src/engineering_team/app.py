@@ -14,11 +14,11 @@ from typing import Any
 from ag_ui.core import RunAgentInput
 from ag_ui.encoder import EventEncoder
 from fastapi import FastAPI, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .attachments import (ATTACHMENTS, AttachmentRefused, AttachmentStore, names, native_files_available,
-                          read_limited, sent_attachments)
+from .attachments import (ATTACHMENTS, AttachmentRefused, AttachmentStore, is_text, native_files_available,
+                          read_limited)
 from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
@@ -33,7 +33,7 @@ from .session import STOPPED_NOTE, LlmFactory, Session, default_llm_factory, loa
 from .store import SessionRecord
 from .workspace import ensure_workshop_profile, read_workshop_profile
 from .questions import ReplyQuestions, close_questions
-from .scaffold import DraftRecord, ScaffoldWorkspace
+from .scaffold import DraftRecord, ScaffoldWorkspace, sweep_draft_attachments
 from .workspace import ProjectWorkspace
 
 
@@ -76,10 +76,13 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
           run: _Run | None = None, attachments: list[dict] | None = None) -> Iterator[Any]:
     run = run or _Run()
     attachments = attachments or []
-    s.turn_attachments[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
+    s.attachments.current[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
-    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=lambda: sent_attachments(
-        [*s.record.messages, {"attachments": attachments}]))
+    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments)
+
+    def save_user_message() -> None:  # History is written without approval (and saves the record)
+        s.record.append("user", text, attachments=attachments)
+
     yield from tr.start()
     kind: str | None = None
     value: Any = None
@@ -105,7 +108,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         if not s.interrupt_id:  # discard this reply's staging now (and again once the Flow has ended)
             ChangeSet(s.ws).clear()
         partial = tr.streamed_text.strip()
-        s.record.append("user", text, attachments=attachments)
+        save_user_message()
         s.record.append("assistant", (partial + "\n\n" if partial else "") + f"[{STOPPED_NOTE}]",
                         crew=track.saved(), stopped=True)
         yield E.CustomEvent(name="reply_stopped", value={"message": STOPPED_NOTE})
@@ -116,7 +119,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
         yield from track.close("error")
         ChangeSet(s.ws).clear()
         s.record.save()
-        s.record.append("user", text, attachments=attachments)
+        save_user_message()
         yield from tr.error(f"{type(exc).__name__}: {exc}")
         return
     reply = value
@@ -127,7 +130,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     still_open, answered = close_questions(s.record.open_questions, questions, text)
     s.record.open_questions[:] = still_open
     s.record.answered_questions.extend(answered)
-    s.record.append("user", text, attachments=attachments)  # History is written without approval (and saves the record)
+    save_user_message()
     s.record.append("assistant", reply, crew=track.saved(), questions=questions)
     try:
         if s.project_id is not None:
@@ -168,11 +171,10 @@ def _end_reply(s: Session, run: _Run) -> None:
         ChangeSet(s.ws).clear()
     s.record.save()
     s.draining = False
-    s.lock.release()
+    s.release()
 
 
-def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
-            on_applied: Any = None, on_rejected: Any = None) -> list[Any]:
+def _decide(s: Session, entry: dict, thread_id: str, run_id: str, on_applied: Any = None) -> list[Any]:
     tr = AguiTranslator(thread_id, run_id)
     out = tr.start()
     payload = entry.get("payload") or {}
@@ -192,8 +194,6 @@ def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
     cs.clear()
     s.notes.append("Note: the user rejected your previous Change Set; nothing was applied."
                    + (f" Their reason: {reason}" if reason else ""))
-    if on_rejected:
-        on_rejected(s)
     out.append(E.CustomEvent(name="change_set_rejected", value={"reason": reason}))
     return out + tr.finish()
 
@@ -209,16 +209,20 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     llm_factory = llm_factory or default_llm_factory
     sessions: dict[str, Session] = {}
 
+    def _open(rec: SessionRecord | DraftRecord, ws: ProjectWorkspace, attachments_dir: Path, title: str,
+              **flow_options: Any) -> Session:
+        cancel, questions = threading.Event(), ReplyQuestions()
+        store = AttachmentStore(attachments_dir, rec.messages)
+        flow = make_session_flow(ws, title, llm_factory, rec.notes, rec.messages, attachments=store, cad=cad,
+                                 kicad=kicad, cancel=cancel, questions=questions,
+                                 open_questions=rec.open_questions, **flow_options)
+        sessions[rec.id] = Session(rec, flow, ws, store, cancel, questions)
+        return sessions[rec.id]
+
     def _build(rec: SessionRecord) -> Session:
         p = catalog.get(rec.project_id)
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
-        cancel, questions = threading.Event(), ReplyQuestions()
-        store, turn_attachments = AttachmentStore(ws.root / ATTACHMENTS / rec.id), []
-        flow = make_session_flow(ws, p.title if p else rec.project_id, llm_factory, rec.notes, rec.messages,
-                                 cad=cad, kicad=kicad, verifier=verifier, cancel=cancel, questions=questions,
-                                 open_questions=rec.open_questions, attachments=store,
-                                 turn_attachments=turn_attachments)
-        return Session(rec, flow, ws, cancel, questions, store, turn_attachments)
+        return _open(rec, ws, ws.root / ATTACHMENTS / rec.id, p.title if p else rec.project_id, verifier=verifier)
 
     def _session(session_id: str) -> Session:
         """An open Session, or one restored from disk (e.g. after a restart)."""
@@ -227,7 +231,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             for p in catalog.list_projects():
                 rec = SessionRecord.load(settings.projects_root / p.id, session_id)
                 if rec is not None:
-                    s = sessions[session_id] = _build(rec)
+                    s = _build(rec)
                     break
         if s is None:
             raise HTTPException(404, "Session not found")
@@ -246,12 +250,12 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        sweep_draft_attachments()  # left behind by a draft of an app that was killed
         yield
-        # Drafts still without a Project when the app stops are abandoned: drop their temporary
-        # areas (staged scaffold and Attachments) with them.
+        # Drafts still without a Project when the app stops end with it.
         for s in list(sessions.values()):
-            if isinstance(s.ws, ScaffoldWorkspace):
-                s.ws.discard()
+            if s.is_draft:
+                s.end_draft()
 
     app = FastAPI(title="Engineering Team", lifespan=lifespan)
     ensure_workshop_profile(settings.app_dir)  # from the template, on first start only
@@ -281,24 +285,15 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         # The new Session becomes the Project's active one; earlier ones turn read-only.
         rec = SessionRecord.create(root, project_id, uuid.uuid4().hex)
         ChangeSet(ProjectWorkspace(root, settings.app_dir)).clear()  # starts with an empty Change Set
-        s = sessions[rec.id] = _build(rec)
-        return _view(s)
+        return _view(_build(rec))
 
     @app.post("/api/sessions", status_code=201)
     def create_new_project_session():
         """A Session with no Project yet: its first Change Set is the scaffold."""
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
-        rec = DraftRecord(uuid.uuid4().hex)
-        cancel, questions = threading.Event(), ReplyQuestions()
         # Until the Project exists, its Attachments live in the draft's temporary area (moved into the
-        # Project by _adopt, dropped with a rejected or abandoned draft).
-        store = AttachmentStore(ws.attachments_dir)
-        turn_attachments: list[dict] = []
-        flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
-                                 cancel=cancel, questions=questions, open_questions=rec.open_questions,
-                                 attachments=store, turn_attachments=turn_attachments)
-        s = sessions[rec.id] = Session(rec, flow, ws, cancel, questions, store, turn_attachments)
-        return _view(s)
+        # Project by _adopt, dropped when the draft ends: see Session.end_draft).
+        return _view(_open(DraftRecord(uuid.uuid4().hex), ws, ws.attachments_dir, "", new_project=True))
 
     def _adopt(s: Session) -> dict | None:
         """After the scaffold is applied, the Session continues on the new Project."""
@@ -313,23 +308,9 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         rec.open_questions[:] = s.record.open_questions  # still waiting for the user's answer
         rec.answered_questions[:] = s.record.answered_questions
         for m in s.record.messages:
-            rec.append(m["role"], m["content"], crew=m.get("crew"), stopped=bool(m.get("stopped")),
-                       questions=m.get("questions"), attachments=m.get("attachments"))
-        sessions[s.id] = _build(rec)
+            rec.append(**m)
+        _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
-
-    def _drop_draft_attachments(s: Session) -> None:
-        """A rejected scaffold drops the draft's Attachments; the draft itself goes on."""
-        ws = s.ws
-        if not isinstance(ws, ScaffoldWorkspace):
-            return
-        dropped = sent_attachments(s.record.messages)
-        ws.drop_attachments()
-        for m in s.record.messages:
-            m.pop("attachments", None)
-        if dropped:
-            s.notes.append(f"Note: the user's Attachments ({names(dropped)}) were dropped with the rejected "
-                           "scaffold; ask the user to attach them again if you still need them.")
 
     @app.get("/api/projects/{project_id}/sessions")
     def list_sessions(project_id: str):
@@ -340,6 +321,17 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     @app.get("/api/sessions/{session_id}")
     def get_session(session_id: str):
         return _view(_session(session_id))
+
+    @app.delete("/api/sessions/{session_id}", status_code=204)
+    def leave_draft(session_id: str):
+        """The user left a new-Project draft (for the picker, a new Session or another one): it ends,
+        with its staged scaffold and Attachments. A Session with a Project is kept (409)."""
+        s = _session(session_id)
+        if not s.is_draft:
+            raise HTTPException(409, "Only a draft Session without a Project can be dropped.")
+        del sessions[session_id]
+        s.end_draft()
+        return Response(status_code=204)
 
     @app.get("/api/cad/status")
     def cad_status():
@@ -394,8 +386,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             data = await asyncio.to_thread(read_limited, file.file, name)
             return s.attachments.add(name, data)
         except AttachmentRefused as exc:
-            too_big = "over 20 MB" in str(exc)
-            raise HTTPException(413 if too_big else 415, str(exc)) from None
+            raise HTTPException(exc.status, str(exc)) from None
 
     @app.get("/api/sessions/{session_id}/attachments/{attachment_id}")
     def read_attachment(session_id: str, attachment_id: str):
@@ -405,7 +396,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         if rec is None or not store.path(rec).is_file():
             raise HTTPException(404, "Attachment not found")
         headers = {"X-Content-Type-Options": "nosniff"}
-        if rec["kind"] in ("image", "pdf"):  # PNG/JPEG/WebP/GIF or PDF, checked on upload
+        if not is_text(rec):  # PNG/JPEG/WebP/GIF or PDF, checked when it was stored
             media = rec["media_type"]
         else:  # never rendered as HTML, even if opened directly (a sandbox would block the PDF viewer)
             media = "text/plain; charset=utf-8"
@@ -432,18 +423,18 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                 raise HTTPException(409, "A message is already running in this Session.")
             try:
                 s.interrupt_id = None
-                events = _decide(s, entry, run.thread_id, run.run_id, _adopt, _drop_draft_attachments)
+                events = _decide(s, entry, run.thread_id, run.run_id, _adopt)
                 s.record.save()
             finally:
-                s.lock.release()
+                s.release()
             return _sse(iter(events), request.headers.get("accept"))
         text = next((m.content for m in reversed(run.messages) if m.role == "user"), None)
         props = run.forwarded_props if isinstance(run.forwarded_props, dict) else {}
         try:  # the message's Attachments, by id (the content stays a plain string)
             attachments = s.attachments.resolve(props.get("attachments"))
         except AttachmentRefused as exc:
-            raise HTTPException(422, str(exc)) from None
-        if not isinstance(text, str) or not (text.strip() or attachments):
+            raise HTTPException(exc.status, str(exc)) from None
+        if not isinstance(text, str) or not (text or attachments):
             raise HTTPException(422, "No user message.")
         if not s.lock.acquire(blocking=False):
             # A stopped reply may still be finishing its in-flight call: wait for it, briefly.

@@ -107,7 +107,7 @@ function brief(args: Record<string, unknown>): string {
 
 // `earlier` is set when the panel shows an earlier reply's Assignments; `onLatest` returns to the latest.
 // `waiting` lists the roles whose Questions are still open (by `asked_by`).
-// Below the narrow breakpoint the panel is a strip above the chat that folds open with its toggle.
+// Below the narrow breakpoint the panel is a strip above the conversation that folds open with its toggle.
 export default function CrewPanel({ crew, earlier, onLatest, waiting = [] }:
   { crew: CrewState; earlier?: boolean; onLatest?: () => void; waiting?: string[] }) {
   const [folded, setFolded] = useState(true);

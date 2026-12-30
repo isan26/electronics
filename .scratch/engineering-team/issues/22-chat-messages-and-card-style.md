@@ -88,3 +88,10 @@ Project" with "Uncommitted in git: none"; Reject (with a reason typed) to "Rejec
 removed here, beside ticket 24's new Crew panel section; kept 24's section, then this ticket's). `uv run pytest`: 108
 passed; build ok; lint 0 errors. `merged-domino-*` and `merged-fume-*` in the screenshot folder show the chat and
 cards unchanged beside the new Crew panel.
+
+**Code review fixes**
+
+- **QA report unfolded again.** The Change Set card shows the full QA report unfolded while it waits for a
+  decision and folded once it is decided, as before this branch (the old `<details open>`); the
+  "QA report" toggle still folds and unfolds it.
+

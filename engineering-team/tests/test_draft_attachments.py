@@ -1,5 +1,6 @@
-"""Attachments in a new-Project draft: kept in the draft's temporary area, moved into the Project
-when the scaffold is adopted, and dropped with a rejected or abandoned draft."""
+"""Attachments in a new-Project draft: kept in the draft's temporary area (also across a rejected
+scaffold), moved into the Project when the scaffold is adopted, and dropped when the draft ends: the
+user leaves it, the app stops, or (after a killed app) the next start sweeps them."""
 import tempfile
 
 import pytest
@@ -74,24 +75,44 @@ def test_adopted_attachments_survive_a_restart(projects_root, make_client, temp_
     assert got.status_code == 200 and got.content == PNG
 
 
-def test_rejecting_the_scaffold_drops_the_drafts_attachments(projects_root, make_client, temp_root):
-    c, sid, recs, ev, llm = draft_with_attachments(projects_root, make_client, extra=["Understood."])
-    assert files_under(temp_root, SKETCH)
+def test_rejecting_the_scaffold_keeps_the_drafts_attachments(projects_root, make_client, temp_root):
+    c, sid, recs, ev, llm = draft_with_attachments(projects_root, make_client,
+                                                   extra=["QA: pass", "Understood.", SCAFFOLD,
+                                                          "Proposed again.", "QA: pass"])
     r, ev2 = resume(c, sid, interrupt(ev)["id"], "rejected")
     assert any(e["type"] == "CUSTOM" and e["name"] == "change_set_rejected" for e in ev2)
-    assert not files_under(temp_root, SKETCH) and not files_under(temp_root, PNG)
+    assert files_under(temp_root, SKETCH) and files_under(temp_root, PNG)  # the draft goes on, and keeps them
     assert not files_under(projects_root, SKETCH)
-    for rec in recs:
-        assert c.get(f"/api/sessions/{sid}/attachments/{rec['id']}").status_code == 404
-    assert not c.get(f"/api/sessions/{sid}").json()["messages"][0].get("attachments")  # no dead chips
-    assert send(c, sid, "try again", recs[:1], run="r5").status_code == 422  # can't be sent again
-    events(send(c, sid, "try again", run="r6"))
-    prompt = prompt_text(llm.calls[-1])
-    assert "sketch.txt" in prompt and "dropped" in prompt  # the Lead is told they're gone
-    assert "meter sketch" not in prompt
-    again = upload(c, sid, "sketch.txt", SKETCH)  # the draft goes on, and takes new Attachments
-    assert again.status_code == 201
-    assert c.get(f"/api/sessions/{sid}/attachments/{again.json()['id']}").content == SKETCH
+    assert c.get(f"/api/sessions/{sid}").json()["messages"][0]["attachments"] == recs  # chips still work
+    for rec, data in zip(recs, (SKETCH, PNG)):
+        assert c.get(f"/api/sessions/{sid}/attachments/{rec['id']}").content == data
+    n = len(llm.calls)
+    events(send(c, sid, "call it power meter after all", run="r5"))
+    assert "meter sketch: shunt on the low side" in prompt_text(llm.calls[n])  # the Lead still reads it
+    ev3 = events(send(c, sid, "propose it again", run="r6"))
+    resume(c, sid, interrupt(ev3)["id"], "approved", run="r7")
+    folder = projects_root / "power meter" / ".crew" / "attachments" / sid
+    assert files_under(folder, SKETCH) and files_under(folder, PNG)  # the second scaffold takes them along
+
+
+def test_leaving_a_draft_drops_it_with_its_attachments(projects_root, make_client, temp_root):
+    project(projects_root)
+    c = make_client(StubLLM())
+    sid = new_session(c)
+    rec = upload(c, sid, "sketch.txt", SKETCH).json()
+    assert c.delete(f"/api/sessions/{sid}").status_code == 204
+    assert not files_under(temp_root, SKETCH)
+    assert not list(temp_root.glob("engineering-team-*"))  # its staging area too
+    assert c.get(f"/api/sessions/{sid}").status_code == 404
+    assert c.get(f"/api/sessions/{sid}/attachments/{rec['id']}").status_code == 404
+    assert c.delete(f"/api/sessions/{sid}").status_code == 404
+
+
+def test_a_project_session_is_not_dropped_by_leaving_it(projects_root, make_client, temp_root):
+    c, sid, recs, ev, _ = draft_with_attachments(projects_root, make_client)
+    resume(c, sid, interrupt(ev)["id"], "approved")  # the draft became the new Project's Session
+    assert c.delete(f"/api/sessions/{sid}").status_code == 409
+    assert c.get(f"/api/sessions/{sid}/attachments/{recs[0]['id']}").content == SKETCH
 
 
 def test_an_abandoned_draft_is_dropped_with_its_attachments_when_the_app_stops(projects_root, make_client,
@@ -103,3 +124,16 @@ def test_an_abandoned_draft_is_dropped_with_its_attachments_when_the_app_stops(p
         assert files_under(temp_root, SKETCH)
     assert not files_under(temp_root, SKETCH)
     assert not list(temp_root.glob("engineering-team-*"))  # nothing left behind
+
+
+def test_leftover_draft_attachments_are_swept_when_the_app_starts(projects_root, make_client, temp_root):
+    """A killed app never ran its shutdown: the next start removes its drafts' Attachments."""
+    left = temp_root / "engineering-team-attach-x1y2z3" / ("0" * 32)
+    left.mkdir(parents=True)
+    (left / "sketch.txt").write_bytes(SKETCH)
+    other = temp_root / "someone-else"
+    other.mkdir()
+    project(projects_root)
+    with make_client(StubLLM()):
+        assert not (temp_root / "engineering-team-attach-x1y2z3").exists()
+    assert other.is_dir()  # other temp folders are left alone

@@ -1,12 +1,13 @@
 // Attachments on the client: the record the server returns, the client-side checks (the server
-// checks again) and the upload. See engineering_team/attachments.py for the server side.
+// checks again) and storing one. See engineering_team/attachments.py for the server side, which keeps
+// the same limits and extensions (tests/test_attachments.py checks the extensions match).
 
 export type Attachment = { id: string; name: string; media_type: string; size: number; kind: "text" | "pdf" | "image" };
 
-// One chip in the message box: uploading (no record yet) or done.
+// One chip in the message box: being stored (no record yet) or stored.
 export type Pending = { key: string; name: string; size: number; kind: Attachment["kind"]; record?: Attachment; thumb?: string };
 
-export const MAX_FILES = 10;
+export const MAX_PER_MESSAGE = 10;
 export const MAX_BYTES = 20 * 1024 * 1024;
 const TEXT = [".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".yaml", ".yml", ".ino", ".c", ".h", ".cpp",
   ".hpp", ".cc", ".py", ".kicad_sch", ".kicad_pcb", ".kicad_pro", ".kicad_sym", ".kicad_mod", ".kicad_dru",
@@ -23,10 +24,10 @@ export function kindOf(name: string): Attachment["kind"] | null {
 
 // Why a file can't be attached (naming it), or null. `count` is how many are attached already.
 export function refusal(file: File, count: number): string | null {
-  if (count >= MAX_FILES) return `“${file.name}” wasn't attached: a message can have at most ${MAX_FILES} files.`;
+  if (count >= MAX_PER_MESSAGE) return `“${file.name}” wasn't attached: a message can have at most ${MAX_PER_MESSAGE} Attachments.`;
   if (!kindOf(file.name))
     return `“${file.name}” can't be attached: only text and code files, PDFs and images (PNG, JPEG, WebP, GIF) are accepted.`;
-  if (file.size > MAX_BYTES) return `“${file.name}” is over 20 MB, the limit for one file.`;
+  if (file.size > MAX_BYTES) return `“${file.name}” is over 20 MB, the limit for one Attachment.`;
   return null;
 }
 
@@ -47,11 +48,11 @@ export function formatSize(n: number): string {
 export const attachmentUrl = (sessionId: string, id: string) =>
   `/api/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(id)}`;
 
-// Upload one file to the Session; rejects with the server's message.
+// Store one file as an Attachment of the Session; rejects with the server's message.
 export async function upload(sessionId: string, file: File): Promise<Attachment> {
   const body = new FormData();
   body.append("file", file, file.name);
   const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/attachments`, { method: "POST", body });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `“${file.name}” could not be uploaded.`);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `“${file.name}” could not be attached.`);
   return r.json();
 }

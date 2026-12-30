@@ -6,7 +6,7 @@ export type Question = { number: number; text: string; asked_by: string; default
 
 // The Questions of one reply, numbered, with who asked and the suggested default.
 // Answered once the user has sent a message after it (by typing, or with the button).
-// While a Change Set is open the chat box is locked (sending would discard it), so the card
+// While a Change Set is open the message box is locked (sending would discard it), so the card
 // says to decide on the Change Set first; the Questions stay open after the decision.
 export default function QuestionCard({ questions, answered, changeSetOpen, disabled, onDefaults }:
   { questions: Question[]; answered: boolean; changeSetOpen: boolean; disabled: boolean; onDefaults: () => void }) {

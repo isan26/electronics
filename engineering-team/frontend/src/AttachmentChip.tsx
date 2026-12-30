@@ -11,12 +11,12 @@ export function KindIcon({ kind, big }: { kind: Attachment["kind"]; big?: boolea
 }
 
 // A pending Attachment in the message box: icon (a thumbnail for an uploaded image), name, size and
-// a remove button; a spinner while it uploads.
+// a remove button; a spinner while it is being stored.
 export function PendingChip({ name, size, kind, uploading, thumb, onRemove }:
   { name: string; size: number; kind: Attachment["kind"]; uploading: boolean; thumb?: string; onRemove: () => void }) {
   return (
     <span className={`att-chip pending${uploading ? " uploading" : ""}`} title={name}>
-      {uploading ? <span className="att-icon" aria-busy="true" aria-label={`Uploading ${name}`} />
+      {uploading ? <span className="att-icon" aria-busy="true" aria-label={`Attaching ${name}`} />
         : thumb ? <img className="att-icon att-mini-thumb" src={thumb} alt="" aria-hidden="true" />
         : <KindIcon kind={kind} />}
       <span className="att-name">{name}</span>

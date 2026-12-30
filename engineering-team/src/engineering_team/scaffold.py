@@ -16,11 +16,14 @@ from typing import Any
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field, PrivateAttr
 
+from .attachments import message_label
 from .catalog import EXCLUDED, with_index_row
 from .changeset import ChangeSet
+from .store import new_message
 from .workspace import PathRefused, ProjectWorkspace
 
 STANDARD_FOLDERS = ("hardware", "firmware", "docs")
+ATTACH_PREFIX = "engineering-team-attach-"  # a draft Session's Attachment folder, in the temp folder
 STAGING_IGNORE = "# Engineering Team staging area (temporary)\n.crew/staging/\n"
 
 STARTER_AGENTS = """# Project Instructions
@@ -39,7 +42,7 @@ class ScaffoldWorkspace(ProjectWorkspace):
         self.folder: str | None = None
         self.staging_dir = Path(tempfile.mkdtemp(prefix="engineering-team-new-"))
         # The draft Session's Attachments: not inside staging_dir, which a cleared Change Set removes.
-        self.attachments_dir = Path(tempfile.mkdtemp(prefix="engineering-team-attach-"))
+        self.attachments_dir = Path(tempfile.mkdtemp(prefix=ATTACH_PREFIX))
 
     def resolve(self, path: str | None) -> Path:
         target = super().resolve(path)
@@ -66,12 +69,17 @@ class ScaffoldWorkspace(ProjectWorkspace):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(self.attachments_dir), str(target))
 
-    def drop_attachments(self) -> None:
+    def discard(self) -> None:
+        """The draft ended: drop its staged scaffold and its Attachments."""
+        shutil.rmtree(self.staging_dir, ignore_errors=True)
         shutil.rmtree(self.attachments_dir, ignore_errors=True)
 
-    def discard(self) -> None:
-        shutil.rmtree(self.staging_dir, ignore_errors=True)
-        self.drop_attachments()
+
+def sweep_draft_attachments() -> None:
+    """Remove the Attachment folders of drafts whose app was killed before it could drop them
+    (run at startup, before this app has drafts of its own)."""
+    for d in Path(tempfile.gettempdir()).glob(ATTACH_PREFIX + "*"):
+        shutil.rmtree(d, ignore_errors=True)
 
 
 class _NewProjectArgs(BaseModel):
@@ -144,12 +152,10 @@ class DraftRecord:
 
     def append(self, role: str, content: str, crew: dict | None = None, stopped: bool = False,
                questions: list[dict] | None = None, attachments: list[dict] | None = None) -> None:
-        label = content.strip() or ", ".join(a["name"] for a in attachments or [])
+        label = message_label(content, attachments)
         if self.title is None and label:
             self.title = label.splitlines()[0][:80]
-        self.messages.append({"role": role, "content": content} | ({"crew": crew} if crew is not None else {})
-                             | ({"stopped": True} if stopped else {}) | ({"questions": questions} if questions else {})
-                             | ({"attachments": attachments} if attachments else {}))
+        self.messages.append(new_message(role, content, crew, stopped, questions, attachments))
 
     def save(self) -> None:
         pass

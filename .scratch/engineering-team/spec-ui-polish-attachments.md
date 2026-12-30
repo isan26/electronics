@@ -177,7 +177,7 @@ The user also can't give the Crew more context than typed text. Datasheets, phot
   - PDFs and images are passed as files to the Lead's kickoff (assert on what the stub LLM or a fake receives);
   - a delegated Assignment gets only the named Attachments;
   - the copy-into-Project tool stages a binary file that applies on approve;
-  - a draft Session's Attachments move on scaffold adoption and are dropped on reject;
+  - a draft Session's Attachments move on scaffold adoption, are kept across a rejected scaffold and are dropped when the draft ends;
   - the no-extra fallback.
 - **Prior art:** the existing tests for Session chat, Change Sets, new Projects, Assignments, Questions and the Workshop Profile.
 - **Frontend.** The build must pass. Each UI ticket's subagent takes before/after screenshots with headless Chrome of:

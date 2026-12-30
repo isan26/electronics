@@ -28,7 +28,7 @@ from typing import Any
 from ag_ui.core import events as E
 
 from .agui_bridge import AGENT_END, AGENT_START, AguiTranslator, _get
-from .attachments import pick
+from .attachments import AttachmentStore
 from .crew import SPECIALISTS
 
 LEAD = "Lead"
@@ -50,10 +50,10 @@ class AssignmentTracker:
     """Translate one reply's frames, adding Assignment events."""
 
     def __init__(self, tr: AguiTranslator, stopped: Callable[[], bool] = lambda: False,
-                 attachments: Callable[[], list[dict]] = list) -> None:
+                 attachments: AttachmentStore | None = None) -> None:
         self.tr = tr
         self.stopped = stopped  # after Stop, Assignments that end finish as "stopped"
-        self.attachments = attachments  # the Session's Attachment records so far (names are resolved as run_specialist does)
+        self.attachments = attachments  # the Session's, to name those each Assignment receives
         self.open: dict[str, str] = {}  # Specialist role -> open Assignment id
         self._tasks: dict[str, deque[tuple[str, list[str]]]] = defaultdict(deque)  # role -> (task, Attachment names) handed over
         self._roles: dict[str, str] = {}  # tool_call_id -> role
@@ -134,7 +134,8 @@ class AssignmentTracker:
                 if spec is not None:
                     wanted = args.get("attachments")
                     wanted = [str(a) for a in wanted] if isinstance(wanted, list) else []
-                    received = [a["name"] for a in pick(self.attachments(), wanted)[0]] if wanted else []
+                    received = ([a["name"] for a in self.attachments.pick(wanted)[0]]
+                                if wanted and self.attachments is not None else [])
                     self._tasks[spec.role].append((str(args.get("task", "")), received))
             for ev in out:
                 if isinstance(ev, E.ToolCallStartEvent):

@@ -140,6 +140,15 @@ def test_a_message_can_be_only_attachments(projects_root, make_client):
     assert send(c, sid, "", []).status_code == 422  # still nothing to send
 
 
+def test_only_an_empty_message_without_attachments_is_refused(projects_root, make_client):
+    """Whitespace is still a message, as before Attachments: only no text and no Attachments is refused."""
+    project(projects_root)
+    c = make_client(StubLLM(default_response="Yes?"))
+    sid = start(c)
+    assert types(events(send(c, sid, "  \n", [])))[-1] == "RUN_FINISHED"
+    assert c.get(f"/api/sessions/{sid}").json()["messages"][0]["content"] == "  \n"
+
+
 def test_unknown_foreign_and_too_many_attachments_are_refused(projects_root, make_client):
     project(projects_root)
     project(projects_root, "other")
@@ -322,3 +331,18 @@ def test_a_copied_pdf_has_no_text_diff_even_when_its_bytes_are_ascii(projects_ro
     pdf = upload(c, sid, "spec.pdf", ascii_pdf).json()
     (row,) = interrupt(events(send(c, sid, "keep it", [pdf["id"]])))["metadata"]["changes"]
     assert row["diff"] is None and row["added"] is None and row["from_attachment"] == "spec.pdf"
+
+
+def test_the_frontend_accepts_the_same_extensions_and_limits_as_the_server():
+    """frontend/src/attachments.ts checks files before they are sent; its lists must match the server's."""
+    import re
+
+    from engineering_team.attachments import EXTENSIONS, MAX_PER_MESSAGE
+
+    ts = (Path(__file__).parents[1] / "frontend" / "src" / "attachments.ts").read_text()
+    lists = {name: set(re.findall(r'"(\.[a-z_]+)"', body))
+             for name, body in re.findall(r"const (TEXT|IMAGE) = \[(.*?)\];", ts, re.S)}
+    assert lists["TEXT"] == {e for e, (k, _) in EXTENSIONS.items() if k == "text"}
+    assert lists["IMAGE"] == {e for e, (k, _) in EXTENSIONS.items() if k == "image"}
+    assert '".pdf"' in ts and {e for e, (k, _) in EXTENSIONS.items() if k == "pdf"} == {".pdf"}
+    assert f"MAX_PER_MESSAGE = {MAX_PER_MESSAGE};" in ts and "MAX_BYTES = 20 * 1024 * 1024;" in ts
