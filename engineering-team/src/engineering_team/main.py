@@ -10,10 +10,12 @@ from .app import create_app
 from .cad import FreeCADAdapter
 from .kicad import KiCadAdapter
 from .config import load_settings
+from .frontend_build import build_frontend
 
 
 def main() -> None:
     settings = load_settings()
+    print(build_frontend(settings.app_dir))  # the served UI always matches the code
     print(FreeCADAdapter().status()["message"])  # startup check; the UI shows a banner too
     print(KiCadAdapter().status()["message"])
     url = f"http://{settings.host}:{settings.port}/"

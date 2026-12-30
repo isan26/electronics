@@ -19,12 +19,14 @@ Every external tool is optional at startup: a missing one is reported, and the a
 ```sh
 cd engineering-team
 cp .env.example .env               # then fill in ANTHROPIC_API_KEY (see .env.example for the optional settings)
-(cd frontend && npm install && npm run build)
 scripts/setup-kicad-mcp.sh         # once, after installing KiCad 9 (see below)
-uv run engineering-team            # serves http://127.0.0.1:8765 and opens the browser
+uv run engineering-team            # builds the frontend, serves http://127.0.0.1:8765, opens the browser
 ```
 
-At startup it prints whether FreeCAD and KiCad are available. To serve without opening a browser:
+At startup it rebuilds the frontend (`npm install` first if `frontend/node_modules` is missing, then
+`npm run build`), so a reload after restarting always shows the current UI. If npm is missing or the
+build fails, it prints why and serves the previous build. Set `ENGINEERING_TEAM_SKIP_FRONTEND_BUILD=1`
+to skip it. It also prints whether FreeCAD and KiCad are available. To serve without opening a browser (and without rebuilding the frontend):
 `uv run uvicorn --factory engineering_team.app:create_app --port 8765`.
 Frontend development: `cd frontend && npm run dev` (proxies `/api` to the running server).
 

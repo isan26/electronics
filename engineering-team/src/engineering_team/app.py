@@ -537,6 +537,8 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
             f = (dist / path).resolve()
             if path and f.is_file() and dist.resolve() in f.parents:
                 return FileResponse(f)
-            return FileResponse(dist / "index.html")
+            # index.html names the hashed bundle: the browser must revalidate it on every load, or a
+            # rebuilt frontend stays hidden behind a cached page.
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
