@@ -71,6 +71,18 @@ nothing else was staged, the profile update comes as a Change Set of its own. Th
 profile first before asking you anything. The **Workshop Profile** button (wrench icon) in the top bar
 shows it read-only.
 
+**The Storekeeper** — an agent outside the Crew that keeps the Inventory. You talk to it directly in a
+**Workshop Session**, which belongs to no Project (`POST /api/workshop/sessions`; past ones are listed by
+`GET /api/workshop/sessions`). Show it photos of parts or type their markings: it identifies each part,
+says how sure it is, looks markings up on the web, and asks a Question only when a part's identity is in
+doubt. It records whatever you mention (quantity, package, location) in `notes`, merges matching Items,
+removes Items you have run out of, records stated preferences in `workshop.md`, and answers questions
+about your Inventory. Its only tools are web search, page fetch, `propose_change` for the two Workshop
+Profile files and `raise_question`: it has no access to your Projects and no CAD or PCB tools. Every edit
+is a Change Set you approve. Workshop Sessions have no Memory pass and no QA run; their records,
+Attachments and staging live in the git-ignored `engineering-team/.workshop/`. The Storekeeper runs on
+Opus by default; override it with `ENGINEERING_TEAM_MODEL_STOREKEEPER`.
+
 **Attachments** — attach files to a message with the paperclip, by dragging them onto the chat or by
 pasting an image into the message box:
 text and code (`.md`, `.txt`, `.csv`, `.ino`, `.c`, `.h`, `.cpp`, `.py`, `.json`, `.yaml`, KiCad and

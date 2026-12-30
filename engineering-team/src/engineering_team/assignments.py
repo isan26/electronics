@@ -50,8 +50,9 @@ class AssignmentTracker:
     """Translate one reply's frames, adding Assignment events."""
 
     def __init__(self, tr: AguiTranslator, stopped: Callable[[], bool] = lambda: False,
-                 attachments: AttachmentStore | None = None) -> None:
+                 attachments: AttachmentStore | None = None, lead: str = LEAD) -> None:
         self.tr = tr
+        self.lead = lead  # the agent answering the user: the Lead, or the Storekeeper in a Workshop Session
         self.stopped = stopped  # after Stop, Assignments that end finish as "stopped"
         self.attachments = attachments  # the Session's, to name those each Assignment receives
         self.open: dict[str, str] = {}  # Specialist role -> open Assignment id
@@ -112,7 +113,7 @@ class AssignmentTracker:
 
         if ftype in AGENT_START or ftype in AGENT_END:
             role = data.get("agent_role") or (data.get("agent_info") or {}).get("role")
-            if not role or role == LEAD:
+            if not role or role == self.lead:
                 return out
             if ftype in AGENT_START:
                 queue = self._tasks.get(role)
@@ -127,9 +128,9 @@ class AssignmentTracker:
             return out
 
         if ftype == "tool_usage_started":
-            role = data.get("agent_role") or LEAD
+            role = data.get("agent_role") or self.lead
             args = _args(data.get("tool_args"))
-            if role == LEAD and data.get("tool_name") == DELEGATE:
+            if role == self.lead and data.get("tool_name") == DELEGATE:
                 spec = SPECIALISTS.get(str(args.get("specialist", "")).strip().lower())
                 if spec is not None:
                     wanted = args.get("attachments")
@@ -148,7 +149,7 @@ class AssignmentTracker:
         if ftype == "tool_usage_finished":
             for ev in out:
                 if isinstance(ev, E.ToolCallResultEvent):
-                    role = self._roles.pop(ev.tool_call_id, data.get("agent_role") or LEAD)
+                    role = self._roles.pop(ev.tool_call_id, data.get("agent_role") or self.lead)
                     out = out + [E.CustomEvent(name="assignment_tool_result", value={
                         "assignment_id": self.open.get(role), "role": role, "tool_call_id": ev.tool_call_id,
                         "result": ev.content})]

@@ -162,5 +162,5 @@ class DraftRecord:
 
     def summary(self) -> dict:
         return {"id": self.id, "project_id": None, "created": self.created, "title": self.title,
-                "history_file": None, "active": True, "read_only": False}
+                "history_file": None, "active": True, "read_only": False, "workshop": False}
 

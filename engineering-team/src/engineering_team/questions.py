@@ -90,6 +90,11 @@ class RaiseQuestion(BaseTool):
                     "your reply. Raise any other Question now. Then delegate nothing more and do no work that "
                     "depends on the answer: finish your reply, saying briefly that you are waiting for the "
                     "answer, and list any Assumptions.")
+        if self._role == "Storekeeper":
+            return (f"Recorded as Question {n}. The user sees it in a Question card, so do not repeat it in your "
+                    "reply. Raise any other Question now. Then stop: your other tools are now refused, so nothing "
+                    "is proposed until the user answers. Finish your reply at once, saying briefly what you are "
+                    "waiting for.")
         return (f"Recorded as Question {n}; the Lead passes it to the user. Raise any other Question now. "
                 "Then stop: your other tools are now refused. Give your final answer to the Lead at once: say "
                 "you are waiting on the Question(s), what you did so far, and the Assumptions you made.")

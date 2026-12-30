@@ -72,6 +72,11 @@ class SessionRecord:
         return self.project_root / SESSIONS / f"{self.id}.json"
 
     @property
+    def history_dir(self) -> Path | None:
+        """Where the Session's History file goes (None: it has no History)."""
+        return self.project_root / HISTORY
+
+    @property
     def active(self) -> bool:
         f = self.project_root / SESSIONS / "active"
         return f.is_file() and f.read_text().strip() == self.id
@@ -125,20 +130,23 @@ class SessionRecord:
         A user message may carry ``attachments``: its Attachment records (see attachments.py);
         History notes their names. A message of Attachments only is titled by their names.
         """
-        if self.data["history_file"] is None:
+        label = message_label(content, attachments)
+        if self.data["title"] is None:
+            self.data["title"] = label.splitlines()[0][:80] if label else "Session"
+        if self.history_dir is not None and self.data["history_file"] is None:
             day = dt.date.today().isoformat()
-            label = message_label(content, attachments)
             name = f"{day}-{_slug(label)}-{self.id[:6]}.md"
             self.data["history_file"] = name
-            self.data["title"] = label.splitlines()[0][:80] if label else "Session"
-            hist = self.project_root / HISTORY / name
+            hist = self.history_dir / name
             hist.parent.mkdir(parents=True, exist_ok=True)
             hist.write_text(f"# Session {day}: {self.data['title']}\n\n", encoding="utf-8")
         self.messages.append(new_message(role, content, crew, stopped, questions, attachments)
                              | {"at": at or dt.datetime.now().isoformat(timespec="seconds")})
         self.save()
+        if self.history_dir is None:
+            return
         label = "User" if role == "user" else "Crew"
-        with (self.project_root / HISTORY / self.data["history_file"]).open("a", encoding="utf-8") as f:
+        with (self.history_dir / self.data["history_file"]).open("a", encoding="utf-8") as f:
             f.write(f"## {label}\n\n" + (f"{content.strip()}\n\n" if content.strip() else ""))
             if attachments:
                 f.write(f"Attachments: {attachment_names(attachments)}\n\n")
@@ -152,5 +160,5 @@ class SessionRecord:
         return {
             "id": self.id, "project_id": self.project_id, "created": self.data["created"],
             "title": self.data["title"], "history_file": self.data["history_file"],
-            "active": self.active, "read_only": not self.active,
+            "active": self.active, "read_only": not self.active, "workshop": False,
         }

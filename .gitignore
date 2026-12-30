@@ -22,6 +22,8 @@ __pycache__/
 engineering-team/vendor/
 engineering-team/workshop.md
 engineering-team/inventory.csv
+# Engineering Team: Workshop Sessions with the Storekeeper (records, Attachments, staging)
+engineering-team/.workshop/
 
 # Engineering Team: Attachments the user sent to the Crew (kept with each Session, never committed)
 **/.crew/attachments/

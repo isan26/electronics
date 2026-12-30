@@ -37,6 +37,7 @@ from .workspace import ensure_workshop_profile, read_workshop_profile
 from .questions import ReplyQuestions, close_questions
 from .scaffold import DraftRecord, ScaffoldWorkspace, sweep_draft_attachments
 from .workspace import ProjectWorkspace
+from .workshop import WorkshopRecord, WorkshopWorkspace
 
 
 ATTACHMENTS_ONLY = "(The user sent Attachments without a message.)"  # the Lead's text for such a message
@@ -89,8 +90,9 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     run = run or _Run()
     attachments = attachments or []
     s.attachments.current[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
-    tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
-    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments)
+    answering = "Storekeeper" if s.is_workshop else "Lead"
+    tr = AguiTranslator(thread_id, run_id, answer_agent=answering)
+    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments, lead=answering)
     s.progress = lambda: {"text": tr.streamed_text, "crew": track.saved()}  # shown on reopen, mid-reply
 
     def save_user_message() -> None:  # History is written without approval (and saves the record)
@@ -165,7 +167,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     s.interrupt_id = f"cs-{uuid.uuid4().hex[:12]}"
     yield from tr.interrupt(
         s.interrupt_id,
-        f"Apply {len(changes)} file change(s) to the Project?",
+        f"Apply {len(changes)} file change(s) to the {'Workshop Profile' if s.is_workshop else 'Project'}?",
         metadata={"changes": changes, "verification": load_verification(cs.dir),
                   "qa_report": load_qa_report(cs.dir), "choices": ["approved", "rejected"]},
     )
@@ -252,9 +254,15 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         ws = ProjectWorkspace(settings.projects_root / rec.project_id, settings.app_dir)
         return _open(rec, ws, ws.root / ATTACHMENTS / rec.id, p.title if p else rec.project_id, verifier=verifier)
 
+    def _build_workshop(rec: WorkshopRecord) -> Session:
+        ws = WorkshopWorkspace(settings.app_dir, rec.id)
+        return _open(rec, ws, ws.attachments_dir, "", workshop=True)
+
     def _session(session_id: str) -> Session:
         """An open Session, or one restored from disk (e.g. after a restart)."""
         s = sessions.get(session_id)
+        if s is None and (rec := WorkshopRecord.load(settings.app_dir, session_id)) is not None:
+            s = _build_workshop(rec)
         if s is None:
             for p in catalog.list_projects():
                 rec = SessionRecord.load(settings.projects_root / p.id, session_id)
@@ -324,6 +332,15 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         # Project by _adopt, dropped when the draft ends: see Session.end_draft).
         return _view(_open(DraftRecord(uuid.uuid4().hex), ws, ws.attachments_dir, "", new_project=True))
 
+    @app.post("/api/workshop/sessions", status_code=201)
+    def create_workshop_session():
+        """A Workshop Session: the user and the Storekeeper, with no Project."""
+        return _view(_build_workshop(WorkshopRecord.create(settings.app_dir, uuid.uuid4().hex)))
+
+    @app.get("/api/workshop/sessions")
+    def list_workshop_sessions():
+        return {"sessions": [r.summary() for r in WorkshopRecord.list(settings.app_dir)]}
+
     def _adopt(s: Session) -> dict | None:
         """After the scaffold is applied, the Session continues on the new Project."""
         ws = s.ws
@@ -354,8 +371,19 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
     @app.delete("/api/sessions/{session_id}", status_code=204)
     def leave_draft(session_id: str):
         """The user left a new-Project draft (for the picker, a new Session or another one): it ends,
-        with its staged scaffold and Attachments. A Session with a Project is kept (409)."""
+        with its staged scaffold and Attachments. A Workshop Session is deleted, with its Attachments
+        and any pending Change Set (409 while a reply is running). A Session with a Project is kept (409)."""
         s = _session(session_id)
+        if s.is_workshop:
+            if not s.lock.acquire(blocking=False):
+                raise HTTPException(409, "A message is running in this Session: stop it first.")
+            try:
+                sessions.pop(session_id, None)
+                s.ws.discard()
+                s.record.delete()
+            finally:
+                s.lock.release()
+            return Response(status_code=204)
         if not s.is_draft:
             raise HTTPException(409, "Only a draft Session without a Project can be dropped.")
         del sessions[session_id]

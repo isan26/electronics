@@ -53,8 +53,8 @@ STOPPED_NOTE = "Stopped by the user before the reply finished."
 
 
 from .crew import (  # noqa: E402
-    SPECIALISTS, DelegateToSpecialist, FetchPage, WebSearch, cad_note, kicad_note, default_llm_factory, lead_backstory,
-    model_for, qa_task, specialist_agent,
+    SPECIALISTS, STOREKEEPER, DelegateToSpecialist, FetchPage, WebSearch, cad_note, kicad_note, default_llm_factory,
+    lead_backstory, model_for, qa_task, specialist_agent, storekeeper_agent,
 )
 
 
@@ -226,6 +226,14 @@ def workshop_context(ws: ProjectWorkspace) -> str:
             f"{INVENTORY_PATH} and the complete new CSV, header {','.join(COLUMNS)}.\n\n{items}")
 
 
+def storekeeper_context(ws: ProjectWorkspace) -> str:
+    """The Storekeeper's context: the Workshop Profile, the rendered Inventory, and the raw CSV
+    it edits (a proposed Inventory is the complete new file)."""
+    raw = read_inventory_text(ws.app_dir).strip() or ",".join(COLUMNS)
+    return (workshop_context(ws) + f"\n\n## Current Inventory CSV ({INVENTORY_PATH})\n\nThe complete file as it "
+            "is now. Edit it into the complete new CSV when you propose a change:\n\n```csv\n" + raw + "\n```")
+
+
 def load_context(ws: ProjectWorkspace) -> str:
     parts = []
     for title, rel in CONTEXT_FILES:
@@ -250,7 +258,7 @@ def make_session_flow(
     ws: ProjectWorkspace, project_title: str, llm_factory: LlmFactory, notes: list[str] | None = None,
     transcript: list[dict] | None = None, *, attachments: AttachmentStore, new_project: bool = False, cad: Any = None,
     kicad: Any = None, verifier: Any = None, cancel: threading.Event | None = None,
-    questions: ReplyQuestions | None = None, open_questions: list[dict] | None = None,
+    questions: ReplyQuestions | None = None, open_questions: list[dict] | None = None, workshop: bool = False,
 ) -> Flow:
     """`notes` is drained into the next turn's prompt (e.g. a Change Set rejection reason).
     `transcript` holds the earlier messages ({role, content}); it is persisted by the app,
@@ -272,17 +280,24 @@ def make_session_flow(
     @ConversationConfig(system_prompt="", trace_scope="turn")
     class SessionFlow(Flow[ConversationState]):
         def route_turn(self, context):
-            return "LEAD"
+            return "STOREKEEPER" if workshop else "LEAD"
+
+        @listen("STOREKEEPER")
+        def run_storekeeper(self) -> str:
+            """In a Workshop Session, every message goes to the Storekeeper."""
+            return self.run_lead()
 
         @listen("LEAD")
         def run_lead(self) -> str:
-            """Every message goes to the Lead."""
-            if new_project:
+            """Every message goes to the Lead (the Storekeeper, in a Workshop Session)."""
+            if workshop:
+                context = storekeeper_context(ws)
+            elif new_project:
                 context = NEW_PROJECT_CONTEXT
             else:
                 context = load_context(ws)  # loaded at the start of every run
-            if workshop := workshop_context(ws):
-                context += "\n\n" + workshop
+            if not workshop and (profile := workshop_context(ws)):
+                context += "\n\n" + profile
             questions.clear()
             waiting_on = [dict(q) for q in open_questions]  # unanswered when this turn started
             user_message = self.state.current_user_message or ""
@@ -293,7 +308,7 @@ def make_session_flow(
                 _agent_cancels[str(agent.id)] = cancel  # and so does Stop
                 ask = next((t for t in agent.tools or [] if isinstance(t, RaiseQuestion)), None)
                 if ask is not None and agent.role != "Lead":
-                    _agent_questions[str(agent.id)] = ask  # its Question ends its Assignment
+                    _agent_questions[str(agent.id)] = ask  # its Question ends its Assignment (or the Storekeeper's work)
                 registered.append(str(agent.id))
                 return agent
 
@@ -359,15 +374,24 @@ def make_session_flow(
             if new_project:
                 from .scaffold import ProposeNewProject
                 lead_tools.insert(0, ProposeNewProject(ws))
-            lead = register(Agent(
-                role="Lead",
-                goal=("Help the user start a new electronics Project." if new_project else
-                      f"Help the user with the electronics Project '{project_title}'."),
-                backstory=lead_backstory(context),
-                tools=lead_tools,
-                llm=llm_factory("Lead"),
-                max_iter=15,
-            ))
+            if workshop:  # no Project tools, no Specialists, no CAD
+                lead = register(storekeeper_agent(
+                    [WebSearch(model=model_for(STOREKEEPER.role)), FetchPage(), ProposeChange(ws, description=(
+                        f"Propose the complete new content of {INVENTORY_PATH} or {WORKSHOP_PATH}, the only "
+                        "files you can change. It is added to the Change Set; nothing changes until the user "
+                        "approves the whole Change Set.")),
+                     RaiseQuestion(questions, STOREKEEPER.role)],
+                    llm_factory(STOREKEEPER.role), context))
+            else:
+                lead = register(Agent(
+                    role="Lead",
+                    goal=("Help the user start a new electronics Project." if new_project else
+                          f"Help the user with the electronics Project '{project_title}'."),
+                    backstory=lead_backstory(context),
+                    tools=lead_tools,
+                    llm=llm_factory("Lead"),
+                    max_iter=15,
+                ))
             try:
                 history = "\n".join(history_line(m) for m in transcript)
                 prompt = self.state.current_user_message or ""
@@ -375,7 +399,7 @@ def make_session_flow(
                 files = input_files(attachments, attachments.current, native)
                 if block := prompt_block(attachments, native=native):
                     prompt = f"{prompt}\n\n{block}"
-                if not new_project and ws.read_optional("AGENTS.md") is None:
+                if not new_project and not workshop and ws.read_optional("AGENTS.md") is None:
                     prompt = (NO_AGENTS_NOTE + "\n\n" + prompt)
                 if notes:
                     prompt = "\n".join(notes) + "\n\n" + prompt
@@ -390,7 +414,7 @@ def make_session_flow(
                     return STOPPED_NOTE
                 reply = lead.kickoff(prompt, input_files=files or None).raw
                 changes = ChangeSet(ws).summary()
-                if changes and not cancel.is_set():  # QA always runs last on a run that produced changes
+                if changes and not workshop and not cancel.is_set():  # QA always runs last on a run that produced changes
                     gate = None
                     if verifier is not None and not new_project:  # deterministic checks first
                         from .verify import describe, run_verification
@@ -557,6 +581,12 @@ class Session:
         """A new-Project Session whose scaffold isn't applied yet (its workspace is temporary)."""
         from .scaffold import ScaffoldWorkspace
         return isinstance(self.ws, ScaffoldWorkspace)
+
+    @property
+    def is_workshop(self) -> bool:
+        """A Workshop Session: the user and the Storekeeper, with no Project."""
+        from .workshop import WorkshopWorkspace
+        return isinstance(self.ws, WorkshopWorkspace)
 
     def end_draft(self) -> None:
         """The draft ends (left by the user, or the app stops): stop its reply and drop its staged
