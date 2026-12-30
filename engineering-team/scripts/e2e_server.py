@@ -8,9 +8,11 @@ The Crew is scripted by the user's message, so each test picks its scenario by w
   proposes firmware/blink.ino; QA passes it, and the Lead replies.
 - the first message of a Draft: the Lead takes `--slow` seconds, then proposes the new Project
   "Desk Lamp" (folder desk-lamp).
+- a message with "long": the Lead answers at once with a reply long enough to scroll the page.
 - anything else: the Lead answers at once.
 
-The repository starts with Projects blink-a, blink-b and blink-c, one per test that needs a fresh one.
+The repository starts with Projects blink-a, blink-b, blink-c and notes, one per test file or test
+that needs a fresh one.
 """
 import argparse
 import os
@@ -32,6 +34,7 @@ from engineering_team.config import Settings  # noqa: E402
 
 BLINK_INO = "void setup() { pinMode(13, OUTPUT); }\nvoid loop() { digitalWrite(13, !digitalRead(13)); delay(250); }\n"
 BLINK_REPLY = "Firmware wrote firmware/blink.ino: the LED now blinks every 250 ms. Review the Change Set below."
+LONG_REPLY = "\n\n".join(f"Paragraph {n}: the stand's base is 100 mm wide and holds ten tiles." for n in range(1, 31))
 LAMP_REPLY = "I've proposed the new Project, `desk-lamp/`. Approve the scaffold to create it."
 
 
@@ -45,6 +48,8 @@ def crew(slow: float):
         last = messages[-1]["content"]
         if not first_step(messages):
             return LAMP_REPLY if "propose_new_project" in str(messages) else BLINK_REPLY
+        if "long" in last.lower():
+            return LONG_REPLY
         if "blink" in last.lower():
             return tool_call("delegate_to_specialist", {"specialist": "firmware", "task": "Make the LED blink every 250 ms."})
         if "propose_new_project" in str(messages[0]["content"]):  # a Draft: the scaffold
@@ -69,7 +74,7 @@ def crew(slow: float):
 def build(root: Path, slow: float):
     root.mkdir(parents=True, exist_ok=True)
     (root / "README.md").write_text("# Electronics\n\nThe browser tests' repository.\n")
-    for name in ("blink-a", "blink-b", "blink-c"):
+    for name in ("blink-a", "blink-b", "blink-c", "notes"):
         (root / name).mkdir()
         (root / name / "README.md").write_text(f"# {name}\n\nAn LED that blinks.\n")
     app_dir = root / "engineering-team"

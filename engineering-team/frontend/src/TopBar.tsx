@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronRight, Cpu, Wrench } from "lucide-react";
 import IconButton from "./IconButton";
 import ThemeButton from "./ThemeButton";
@@ -7,6 +7,16 @@ import ThemeButton from "./ThemeButton";
 // the picker), the current Session's date, page actions, then Workshop Profile and the theme.
 export default function TopBar({ project, date, dateTitle, onHome, onWorkshop, actions }:
   { project?: string; date?: string; dateTitle?: string; onHome?: () => void; onWorkshop: () => void; actions?: ReactNode }) {
+  // Its height, for what sticks below it (the Crew panel): it wraps on narrow windows.
+  const bar = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const root = document.documentElement.style;
+    const ro = new ResizeObserver(() => root.setProperty("--et-top-bar-height", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => { ro.disconnect(); root.removeProperty("--et-top-bar-height"); };
+  }, []);
   const home = (
     <>
       <span className="brand-mark" aria-hidden="true"><Cpu size={16} /></span>
@@ -14,7 +24,7 @@ export default function TopBar({ project, date, dateTitle, onHome, onWorkshop, a
     </>
   );
   return (
-    <header className="top-bar">
+    <header className="top-bar" ref={bar}>
       <nav aria-label="Breadcrumb" className="breadcrumb">
         {onHome
           ? <a href="/" className="crumb-home" aria-label="Engineering Team"

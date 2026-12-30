@@ -206,7 +206,9 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 /* Session: chat beside the Crew panel; the panel moves above the chat on narrow windows. */
 .session-body { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--pico-spacing); align-items: start; }
 .conversation { min-width: 0; }
-.crew-panel { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; font-size: .85rem;
+/* Sticks below the top bar (also sticky, and drawn over it): TopBar sets its height. */
+.crew-panel { position: sticky; top: calc(var(--et-top-bar-height, 3.5rem) + 1rem);
+  max-height: calc(100vh - var(--et-top-bar-height, 3.5rem) - 2rem); overflow-y: auto; font-size: .85rem;
   background: var(--pico-card-background-color); box-shadow: var(--pico-card-box-shadow);
   border-radius: var(--pico-border-radius); padding: .75rem; margin: 1rem 0; }
 .crew-panel h2 { font-size: 1rem; margin: 0 0 .5rem; }

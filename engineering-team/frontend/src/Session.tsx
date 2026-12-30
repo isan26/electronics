@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HttpAgent } from "@ag-ui/client";
 import { Plus, Upload, X } from "lucide-react";
 import TopBar from "./TopBar";
@@ -100,6 +100,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
     }
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
+    follow();
     setItems(xs);
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
     const running = v.replying && { ...(v.replying.crew ? fromSaved(v.replying.crew) : emptyCrew), lead: "working" as const };
@@ -138,6 +139,22 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.id]);
+
+  // The page follows the conversation down while the user is at the bottom; scrolled up to read,
+  // it stays put until they send a message (or open a Session, which shows the latest message).
+  const following = useRef(true);
+  const follow = () => { following.current = true; };
+  useEffect(() => {
+    const onScroll = () => {
+      const el = document.documentElement;
+      following.current = el.scrollHeight - (window.scrollY + window.innerHeight) < 80;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useLayoutEffect(() => {
+    if (following.current) window.scrollTo(0, document.documentElement.scrollHeight);
+  }, [items]);
 
   const upsert = (it: Item) =>
     setItems((xs) => (xs.some((x) => x.id === it.id) ? xs.map((x) => (x.id === it.id ? it : x)) : [...xs, it]));
@@ -257,6 +274,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
     setCrew({ ...emptyCrew, lead: "working" });
     setPicked(null);
     replyId.current = null;
+    follow();
     upsert({ kind: "user", id, text, attachments });
     agent.addMessage({ id, role: "user", content: text });
     try {
