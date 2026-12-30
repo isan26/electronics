@@ -14,7 +14,7 @@ import httpx
 import uvicorn
 
 sys.path.insert(0, str(Path(__file__).parent))
-from stub_llm import StubLLM  # noqa: E402
+from stub_llm import StubLLM, tool_call  # noqa: E402
 from test_session_chat import project  # noqa: E402
 from test_stop import blocking  # noqa: E402
 
@@ -69,7 +69,8 @@ def test_reply_survives_a_page_reload(projects_root, make_client):
         reload_mid_reply(url, sid, "Blink faster", entered)
         # The page has reloaded: reopening the Session shows the reply still running.
         view = httpx.get(f"{url}/api/sessions/{sid}").json()
-        assert view["replying"] == {"content": "Blink faster", "attachments": []}
+        assert view["replying"]["content"] == "Blink faster" and view["replying"]["attachments"] == []
+        assert view["replying"]["text"] == ""  # nothing streamed yet
         assert view["messages"] == []
         release.set()
         view = until(lambda: (v := httpx.get(f"{url}/api/sessions/{sid}").json())["replying"] is None and v,
@@ -80,6 +81,29 @@ def test_reply_survives_a_page_reload(projects_root, make_client):
         r = httpx.post(f"{url}/api/agent", json=body(sid, "Thanks"), headers={"accept": "text/event-stream"},
                        timeout=WAIT)
         assert r.status_code == 200
+    finally:
+        release.set()
+        server.should_exit = True
+
+
+def test_reopening_mid_reply_shows_the_running_assignment(projects_root, make_client):
+    project(projects_root)
+    entered, release = threading.Event(), threading.Event()
+    lead = StubLLM(responses=[tool_call("delegate_to_specialist", {"specialist": "firmware", "task": "Blink faster"}),
+                              "Firmware made it blink faster."])
+    firmware = StubLLM(responder=blocking(entered, release, "Changed the delay to 250 ms."))
+    server, url = serve(make_client(llms={"Lead": lead, "Firmware": firmware}).app)
+    try:
+        sid = httpx.post(f"{url}/api/projects/widget/sessions").json()["id"]
+        reload_mid_reply(url, sid, "Blink faster", entered)
+        crew = httpx.get(f"{url}/api/sessions/{sid}").json()["replying"]["crew"]
+        assert [(a["role"], a["task"], a["status"]) for a in crew["assignments"]] == [
+            ("Firmware", "Blink faster", "working")]
+        release.set()
+        view = until(lambda: (v := httpx.get(f"{url}/api/sessions/{sid}").json())["replying"] is None and v,
+                     "the reply never finished after the reload")
+        assert view["messages"][-1]["content"] == "Firmware made it blink faster."
+        assert view["messages"][-1]["crew"]["assignments"][0]["status"] == "done"
     finally:
         release.set()
         server.should_exit = True

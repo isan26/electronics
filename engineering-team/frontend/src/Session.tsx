@@ -20,14 +20,16 @@ type Item =
   | ChangeSetItem;
 
 type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[]; attachments?: Attachment[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null;
-  replying: { content: string; attachments: Attachment[] } | null }; // a reply still running (e.g. the page was reloaded)
+  // A reply still running (e.g. the page was reloaded): its message, its text so far and its Assignments.
+  replying: { content: string; attachments: Attachment[]; text: string; crew: SavedCrew | null } | null };
 
 type ProjectRef = { id: string; title: string };
 
-// `project` is null for "Create new project": the Session starts without one and moves onto
-// the new Project once its scaffold Change Set is approved.
-export default function Session({ project: initial, onBack, onWorkshop }:
-  { project: ProjectRef | null; onBack: () => void; onWorkshop: () => void }) {
+// `project` is null for "Create new project": the Session (a Draft) starts without one and moves
+// onto the new Project once its scaffold Change Set is approved. `resume` reopens the Session the
+// page's address names (after a refresh), whichever Project it is on.
+export default function Session({ project: initial, resume, onBack, onWorkshop }:
+  { project: ProjectRef | null; resume?: string; onBack: () => void; onWorkshop: () => void }) {
   const [project, setProject] = useState<ProjectRef | null>(initial);
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
@@ -57,7 +59,8 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
 
-  // A new-Project draft ends when the user leaves it: the server drops it with its Attachments.
+  // A Draft ends when the user leaves it (back to the picker, or another Session): the server drops
+  // it with its Attachments. A refresh doesn't leave it: the page's address reopens it.
   const draftRef = useRef<string | null>(null);
   const leaveDraft = () => {
     const id = draftRef.current;
@@ -74,15 +77,16 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   };
   useEffect(() => () => window.clearTimeout(replyPoll.current), []);
 
-  useEffect(() => {
-    window.addEventListener("pagehide", leaveDraft);
-    return () => { window.removeEventListener("pagehide", leaveDraft); leaveDraft(); };
-  }, []);
+  useEffect(() => () => leaveDraft(), []);
 
   function show(v: View) {
     if (draftRef.current !== v.id) leaveDraft();
     if (v.project_id === null) draftRef.current = v.id;
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
+    showInAddress(v.id);
+    if (v.project_id && v.project_id !== project?.id) // reopened from the address: name its Project
+      fetch(`/api/projects/${encodeURIComponent(v.project_id)}`).then(json)
+        .then((p: ProjectRef) => setProject({ id: p.id, title: p.title })).catch(() => {});
     setReadOnly(v.read_only);
     setCreated(v.created);
     const xs: Item[] = v.messages.flatMap((m, n): Item[] => [
@@ -90,13 +94,16 @@ export default function Session({ project: initial, onBack, onWorkshop }:
         crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped, attachments: m.attachments },
       ...(m.questions?.length ? [{ kind: "questions" as const, id: `h${n}-q`, questions: m.questions }] : []),
     ]);
-    if (v.replying)
+    if (v.replying) {
       xs.push({ kind: "user", id: "replying", text: v.replying.content, attachments: v.replying.attachments });
+      if (v.replying.text) xs.push({ kind: "assistant", id: "replying-reply", text: v.replying.text });
+    }
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     setItems(xs);
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
-    setCrew(v.replying ? { ...emptyCrew, lead: "working" } : (last?.kind === "assistant" && last.crew) || emptyCrew);
+    const running = v.replying && { ...(v.replying.crew ? fromSaved(v.replying.crew) : emptyCrew), lead: "working" as const };
+    setCrew(running || (last?.kind === "assistant" && last.crew) || emptyCrew);
     window.clearTimeout(replyPoll.current);
     setBusy(!!v.replying); // the send button is Stop until the reply is saved
     if (v.replying) waitForReply(v.id);
@@ -110,7 +117,12 @@ export default function Session({ project: initial, onBack, onWorkshop }:
   const create = () => fetch(base ?? "/api/sessions", { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
 
   useEffect(() => {
-    // Continue the Project's active Session if there is one, else start a new one.
+    // Reopen the Session the address names; else continue the Project's active Session if there
+    // is one, else start a new one.
+    if (resume) {
+      fetch(`/api/sessions/${encodeURIComponent(resume)}`).then(json).then(show).catch(onBack); // e.g. a Draft the app dropped on restart
+      return;
+    }
     if (!base) { create(); return; }
     fetch(base).then(json)
       .then((d: { sessions: Summary[] }) => {
@@ -119,7 +131,13 @@ export default function Session({ project: initial, onBack, onWorkshop }:
       })
       .catch((e) => setError(String(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initial?.id]);
+  }, [initial?.id, resume]);
+
+  // Past Sessions, once the Project is known (a reopened Session learns it from the server).
+  useEffect(() => {
+    if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id]);
 
   const upsert = (it: Item) =>
     setItems((xs) => (xs.some((x) => x.id === it.id) ? xs.map((x) => (x.id === it.id ? it : x)) : [...xs, it]));
@@ -397,4 +415,14 @@ function shortDate(iso: string): string {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
   const year = d.getFullYear() === new Date().getFullYear() ? undefined : "numeric";
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year });
+}
+
+// The open Session goes in the page's address, so a refresh reopens it. Opening one from the
+// picker adds a history entry (the browser's Back returns to the picker); switching replaces it.
+export const SESSION_HASH = /^#\/session\/([0-9a-f]+)$/;
+function showInAddress(id: string) {
+  const hash = `#/session/${id}`;
+  if (location.hash === hash) return;
+  if (SESSION_HASH.test(location.hash)) history.replaceState(null, "", hash);
+  else history.pushState(null, "", hash);
 }

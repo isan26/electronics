@@ -4,6 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import asyncio
+import json
 import queue
 import threading
 import uuid
@@ -89,6 +90,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     s.attachments.current[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
     tr = AguiTranslator(thread_id, run_id, answer_agent="Lead")
     track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments)
+    s.progress = lambda: {"text": tr.streamed_text, "crew": track.saved()}  # shown on reopen, mid-reply
 
     def save_user_message() -> None:  # History is written without approval (and saves the record)
         s.record.append("user", text, attachments=attachments)
@@ -181,8 +183,22 @@ def _end_reply(s: Session, run: _Run) -> None:
         ChangeSet(s.ws).clear()
     s.record.save()
     s.draining = False
-    s.replying = None
+    s.replying = s.progress = None
     s.release()
+
+
+def _replying(s: Session) -> dict | None:
+    """The reply still running, as reopening the Session shows it: the user's message, the
+    reply's text so far and its Assignments. None once the reply is saved."""
+    replying, progress = s.replying, s.progress
+    if replying is None:
+        return None
+    if progress is None:
+        return replying | {"text": "", "crew": None}
+    try:  # a copy, as the reply's thread may be adding to it
+        return replying | json.loads(json.dumps(progress()))
+    except RuntimeError:
+        return replying | {"text": "", "crew": None}
 
 
 def _decide(s: Session, entry: dict, thread_id: str, run_id: str, on_applied: Any = None) -> list[Any]:
@@ -250,7 +266,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
 
     def _view(s: Session) -> dict:
         out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None,
-                                    "open_questions": s.record.open_questions, "replying": s.replying}
+                                    "open_questions": s.record.open_questions, "replying": _replying(s)}
         if s.interrupt_id and s.record.active:
             cs = ChangeSet(s.ws)
             out["pending_approval"] = {"id": s.interrupt_id, "changes": cs.summary(),

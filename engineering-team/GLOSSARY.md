@@ -45,8 +45,12 @@ A 3D part kept as an editable history of named steps (sketches, then features bu
 _Avoid_: Mesh, 3D object, STL
 
 **Session**:
-One conversation between the user and the **Crew** about a single **Project**.
+One conversation between the user and the **Crew** about a single **Project**. A **Draft** is the one kind of Session without a Project.
 _Avoid_: Chat, run, thread
+
+**Draft**:
+A **Session** that starts without a **Project** and becomes the new Project's Session once the user approves its scaffold **Change Set**.
+_Avoid_: New-Project Session, scratch Session
 
 **History**:
 The record of past **Sessions**, kept inside the **Project**.

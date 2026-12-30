@@ -79,6 +79,8 @@ again. Image chips show a thumbnail: click it to see the image full size; PDFs o
 In a new-Project draft (before its scaffold is approved) Attachments live in a temp folder
 (`engineering-team-attach-*`). They stay across a rejected scaffold and move into the Project when one
 is approved; leaving the draft, stopping the app or (after a killed app) the next start drops them.
+A refresh keeps the draft (the page's address names the open Session); going back to the picker
+ends it.
 
 <a id="native-files"></a>If the file-processing extra (`crewai-files`) can't be imported, the app
 falls back: PDFs are included as text extracted with pypdf (tables and drawings may be lost), images
@@ -147,7 +149,11 @@ if they are not on PATH. A missing tool shows as "not checked". Upload/flash/mon
 
 ```sh
 uv run pytest                      # offline: stub LLM, fake FreeCAD/KiCad, no API key needed
+(cd frontend && npm run e2e)       # browser tests (Playwright, Chromium): builds, then runs scripts/e2e_server.py
 ```
+
+The browser tests run the app on port 8793 with a scripted stub Crew in a new temporary
+repository, never your Projects. First time: `cd frontend && npx playwright install chromium`.
 
 ## Demo server
 
