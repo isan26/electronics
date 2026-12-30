@@ -11,7 +11,8 @@ It builds a throwaway repository with these Projects:
   bed-size Question.
 - **Fume Extractor**: a Session with a pending Change Set (QA pass) waiting for approval.
 - **Tile Counter**: a message with three Attachments (a sketch image, a PDF datasheet and a sketch
-  file) and the Lead's reply (ticket 25).
+  file) and the Lead's reply (ticket 25); then a pending Change Set that keeps the datasheet in the
+  Project as a copy of the Attachment (ticket 28).
 - **Bench Power Supply**: a plain Project, so the picker has several cards.
 
 FreeCAD and KiCad are reported missing, so their banners show. Any new message gets a short
@@ -134,6 +135,18 @@ A3144's open-collector output.
 
 - The datasheet runs the A3144 from 4.5 V to 24 V, so the ATtiny's 5 V rail is fine.
 - In the tray sketch the sensor sits under the centre slot; keep the magnet within about 5 mm."""
+
+
+TILE_KEEP = "Keep the datasheet in the Project, next to the README."
+TILE_KEEP_REPLY = "I copied your datasheet to `docs/datasheets/A3144.pdf` and linked it from the README."
+TILE_README = """# Tile Counter
+
+Counts domino tiles.
+
+## Datasheets
+
+- [A3144 hall sensor](docs/datasheets/A3144.pdf)
+"""
 
 
 def sketch_png(w: int = 160, h: int = 120) -> bytes:
@@ -278,6 +291,12 @@ def build_demo(root: Path) -> FastAPI:
         ids.append(r.json()["id"])
     script.queue(Lead=[TILE_REPLY])
     _send(c, sid, TILE_ASK, "t1", ids)
+    script.queue(Lead=[tool_call("copy_attachment", {"attachment": "A3144-datasheet.pdf",
+                                                     "path": "docs/datasheets/A3144.pdf"}),
+                       tool_call("propose_change", {"path": "README.md", "content": TILE_README}),
+                       TILE_KEEP_REPLY],
+                 QA=["QA: pass\n\nThe datasheet is a copy of the user's Attachment; the README links to it."])
+    _interrupt_id(_send(c, sid, TILE_KEEP, "t2"))
     return app
 
 

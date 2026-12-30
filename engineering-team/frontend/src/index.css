@@ -386,7 +386,8 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .cs-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cs-counts { margin-left: auto; display: inline-flex; gap: .4rem; font-size: var(--et-text-xs); }
 .cs-counts .add { color: var(--et-ok-text); } .cs-counts .del { color: var(--et-error); }
-.cs-binary { color: var(--et-muted); font-family: var(--et-font); }
+.cs-binary, .cs-origin { color: var(--et-muted); font-family: var(--et-font); }
+.cs-origin { white-space: nowrap; }  /* a copy of the user's Attachment (ticket 28) */
 .cs-chevron { flex: none; color: var(--et-muted); }
 .cs-preview-link { flex: none; padding: 0 1rem 0 .25rem; }
 .cs-detail { border-top: 1px solid var(--et-border); }

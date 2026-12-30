@@ -4,11 +4,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import asyncio
-import tempfile
 import queue
 import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from ag_ui.core import RunAgentInput
@@ -17,7 +17,8 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from .attachments import ATTACHMENTS, AttachmentRefused, AttachmentStore, native_files_available, read_limited
+from .attachments import (ATTACHMENTS, AttachmentRefused, AttachmentStore, names, native_files_available,
+                          read_limited, sent_attachments)
 from .catalog import ProjectCatalog
 from ag_ui.core import events as E
 
@@ -170,7 +171,7 @@ def _end_reply(s: Session, run: _Run) -> None:
 
 
 def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
-            on_applied: Any = None) -> list[Any]:
+            on_applied: Any = None, on_rejected: Any = None) -> list[Any]:
     tr = AguiTranslator(thread_id, run_id)
     out = tr.start()
     payload = entry.get("payload") or {}
@@ -190,6 +191,8 @@ def _decide(s: Session, entry: dict, thread_id: str, run_id: str,
     cs.clear()
     s.notes.append("Note: the user rejected your previous Change Set; nothing was applied."
                    + (f" Their reason: {reason}" if reason else ""))
+    if on_rejected:
+        on_rejected(s)
     out.append(E.CustomEvent(name="change_set_rejected", value={"reason": reason}))
     return out + tr.finish()
 
@@ -239,7 +242,17 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                                        "qa_report": load_qa_report(cs.dir)}
         return out
     catalog = ProjectCatalog(settings.projects_root, settings.app_dir)
-    app = FastAPI(title="Engineering Team")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        # Drafts still without a Project when the app stops are abandoned: drop their temporary
+        # areas (staged scaffold and Attachments) with them.
+        for s in list(sessions.values()):
+            if isinstance(s.ws, ScaffoldWorkspace):
+                s.ws.discard()
+
+    app = FastAPI(title="Engineering Team", lifespan=lifespan)
     ensure_workshop_profile(settings.app_dir)  # from the template, on first start only
 
     @app.get("/api/workshop")
@@ -276,9 +289,9 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         ws = ScaffoldWorkspace(settings.projects_root, settings.app_dir)
         rec = DraftRecord(uuid.uuid4().hex)
         cancel, questions = threading.Event(), ReplyQuestions()
-        # Until the Project exists, its Attachments live in a temporary area of their own (ticket 29
-        # moves them into the Project on adoption and drops them with the draft).
-        store = AttachmentStore(Path(tempfile.mkdtemp(prefix="engineering-team-attach-")))
+        # Until the Project exists, its Attachments live in the draft's temporary area (moved into the
+        # Project by _adopt, dropped with a rejected or abandoned draft).
+        store = AttachmentStore(ws.attachments_dir)
         turn_attachments: list[dict] = []
         flow = make_session_flow(ws, "", llm_factory, rec.notes, rec.messages, new_project=True, cad=cad, kicad=kicad,
                                  cancel=cancel, questions=questions, open_questions=rec.open_questions,
@@ -291,8 +304,9 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
         ws = s.ws
         if not isinstance(ws, ScaffoldWorkspace) or not ws.folder or catalog.get(ws.folder) is None:
             return None
-        ws.discard()
         root = settings.projects_root / ws.folder
+        ws.adopt_attachments(root / ATTACHMENTS / s.id)  # where _build's store looks for them
+        ws.discard()
         rec = SessionRecord.create(root, ws.folder, s.id)
         rec.data["notes"] = list(s.record.notes)
         rec.open_questions[:] = s.record.open_questions  # still waiting for the user's answer
@@ -302,6 +316,19 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                        questions=m.get("questions"), attachments=m.get("attachments"))
         sessions[s.id] = _build(rec)
         return {"project": catalog.get(ws.folder).to_dict()}
+
+    def _drop_draft_attachments(s: Session) -> None:
+        """A rejected scaffold drops the draft's Attachments; the draft itself goes on."""
+        ws = s.ws
+        if not isinstance(ws, ScaffoldWorkspace):
+            return
+        dropped = sent_attachments(s.record.messages)
+        ws.drop_attachments()
+        for m in s.record.messages:
+            m.pop("attachments", None)
+        if dropped:
+            s.notes.append(f"Note: the user's Attachments ({names(dropped)}) were dropped with the rejected "
+                           "scaffold; ask the user to attach them again if you still need them.")
 
     @app.get("/api/projects/{project_id}/sessions")
     def list_sessions(project_id: str):
@@ -404,7 +431,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                 raise HTTPException(409, "A message is already running in this Session.")
             try:
                 s.interrupt_id = None
-                events = _decide(s, entry, run.thread_id, run.run_id, _adopt)
+                events = _decide(s, entry, run.thread_id, run.run_id, _adopt, _drop_draft_attachments)
                 s.record.save()
             finally:
                 s.lock.release()

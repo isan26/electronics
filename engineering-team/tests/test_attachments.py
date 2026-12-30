@@ -209,3 +209,116 @@ def test_the_crew_cannot_propose_changes_inside_the_attachments_folder(projects_
     sid = start(c)
     ev = events(send(c, sid, "try it"))
     assert any("cannot be changed" in e["content"] for e in ev if e["type"] == "TOOL_CALL_RESULT")
+
+
+# --- ticket 28: copying an Attachment into the Project ----------------------------------
+
+def _copy_run(projects_root, make_client, path="docs/datasheets/A3144.pdf", name="A3144.pdf"):
+    from stub_llm import tool_call
+    from test_change_sets import interrupt
+    d = project(projects_root)
+    lead = StubLLM(responses=[tool_call("copy_attachment", {"attachment": name, "path": path}),
+                              "Copied the datasheet."])
+    c = make_client(llms={"Lead": lead})
+    sid = start(c)
+    pdf = upload(c, sid, "A3144.pdf", PDF).json()
+    ev = events(send(c, sid, "Keep the datasheet", [pdf["id"]]))
+    return d, c, sid, ev, interrupt(ev)
+
+
+def test_the_lead_copies_a_pdf_attachment_into_the_change_set_and_approve_writes_it(projects_root, make_client):
+    from test_change_sets import resume
+    d, c, sid, ev, intr = _copy_run(projects_root, make_client)
+    assert intr and intr["reason"] == "human_approval"
+    assert not (d / "docs").exists()  # staged only
+    (row,) = intr["metadata"]["changes"]
+    assert (row["path"], row["action"]) == ("docs/datasheets/A3144.pdf", "add")
+    assert row["diff"] is None and row["added"] is None and row["removed"] is None
+    assert row["from_attachment"] == "A3144.pdf"
+    reopened = c.get(f"/api/sessions/{sid}").json()["pending_approval"]["changes"]
+    assert reopened[0]["from_attachment"] == "A3144.pdf"
+    r, ev2 = resume(c, sid, intr["id"], "approved")
+    assert r.status_code == 200 and ev2[-1]["type"] == "RUN_FINISHED"
+    assert (d / "docs" / "datasheets" / "A3144.pdf").read_bytes() == PDF
+
+
+def test_reject_leaves_the_project_without_the_copy(projects_root, make_client):
+    from test_change_sets import resume
+    d, c, sid, ev, intr = _copy_run(projects_root, make_client)
+    r, _ = resume(c, sid, intr["id"], "rejected", reason="not needed")
+    assert r.status_code == 200
+    assert not (d / "docs").exists() and not (d / ".crew" / "staging").exists()
+
+
+def test_unknown_attachment_names_and_guarded_paths_are_refused(projects_root, make_client):
+    from stub_llm import tool_call
+    from test_change_sets import interrupt
+    d = project(projects_root)
+    tries = [("missing.pdf", "docs/missing.pdf"), ("A3144.pdf", "../outside.pdf"),
+             ("A3144.pdf", ".crew/history/x.pdf"), ("A3144.pdf", ".crew/attachments/x.pdf"),
+             ("A3144.pdf", "AGENTS.md"), ("A3144.pdf", ".git/config")]
+    lead = StubLLM(responses=[tool_call("copy_attachment", {"attachment": n, "path": p}) for n, p in tries]
+                   + ["Could not copy it."])
+    c = make_client(llms={"Lead": lead})
+    sid = start(c)
+    pdf = upload(c, sid, "A3144.pdf", PDF).json()
+    ev = events(send(c, sid, "Keep the datasheet", [pdf["id"]]))
+    results = [e["content"] for e in ev if e["type"] == "TOOL_CALL_RESULT"]
+    # paths outside the Project (../, .git) are blocked by the path guard before the tool runs
+    assert "no Attachment named 'missing.pdf'" in results[0] and "A3144.pdf" in results[0]
+    assert any(".crew/history/x.pdf' cannot be changed" in r for r in results)
+    assert any(".crew/attachments/x.pdf' cannot be changed" in r for r in results)
+    assert any("AGENTS.md is the user's Project Instructions" in r for r in results)
+    assert all(not r.startswith("Staged") for r in results), results
+    assert interrupt(ev) is None  # nothing was staged
+    assert not (projects_root / "outside.pdf").exists()
+    assert (d / "AGENTS.md").read_text() == "Always use metric units.\n"
+
+
+def test_a_specialist_can_copy_an_attachment_sent_in_an_earlier_message(projects_root, make_client):
+    from stub_llm import tool_call
+    from test_change_sets import interrupt, resume
+    from test_crew import crew
+    d = project(projects_root)
+    llms = crew(Lead=["Nice photo.",
+                      tool_call("delegate_to_specialist", {"specialist": "pcb", "task": "Keep the photo"}), "Done."],
+                PCB=[tool_call("copy_attachment", {"attachment": "board.png", "path": "notes.txt"}), "Copied."],
+                QA=["QA: pass"])
+    c = make_client(llms=llms)
+    sid = start(c)
+    png = upload(c, sid, "board.png", PNG).json()
+    events(send(c, sid, "My board", [png["id"]]))
+    ev = events(send(c, sid, "Keep that photo as notes.txt", run="r2"))
+    (row,) = interrupt(ev)["metadata"]["changes"]
+    assert (row["path"], row["action"], row["from_attachment"]) == ("notes.txt", "change", "board.png")
+    assert row["added"] is None  # not text: no line counts
+    resume(c, sid, interrupt(ev)["id"], "approved")
+    assert (d / "notes.txt").read_bytes() == PNG
+
+
+def test_new_content_proposed_over_a_copy_is_no_longer_from_the_attachment(projects_root, make_client):
+    from stub_llm import tool_call
+    from test_change_sets import interrupt
+    project(projects_root)
+    lead = StubLLM(responses=[tool_call("copy_attachment", {"attachment": "pins.txt", "path": "docs/pins.txt"}),
+                              tool_call("propose_change", {"path": "docs/pins.txt", "content": "PB0 LED\n"}),
+                              "Rewrote it."])
+    c = make_client(llms={"Lead": lead})
+    sid = start(c)
+    txt = upload(c, sid, "pins.txt", b"PB0 led\n").json()
+    (row,) = interrupt(events(send(c, sid, "keep it", [txt["id"]])))["metadata"]["changes"]
+    assert "from_attachment" not in row and row["added"] == 1
+
+
+def test_a_copied_pdf_has_no_text_diff_even_when_its_bytes_are_ascii(projects_root, make_client):
+    from stub_llm import tool_call
+    from test_change_sets import interrupt
+    project(projects_root)
+    ascii_pdf = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+    lead = StubLLM(responses=[tool_call("copy_attachment", {"attachment": "spec.pdf", "path": "docs/spec.pdf"}),
+                              "Copied."])
+    c = make_client(llms={"Lead": lead})
+    sid = start(c)
+    pdf = upload(c, sid, "spec.pdf", ascii_pdf).json()
+    (row,) = interrupt(events(send(c, sid, "keep it", [pdf["id"]])))["metadata"]["changes"]
+    assert row["diff"] is None and row["added"] is None and row["from_attachment"] == "spec.pdf"

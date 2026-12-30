@@ -71,3 +71,11 @@ def test_demo_has_a_session_whose_message_carries_attachments(tmp_path):
     img = next(a for a in first["attachments"] if a["kind"] == "image")
     r = c.get(f"/api/sessions/{view['id']}/attachments/{img['id']}")
     assert r.status_code == 200 and r.headers["content-type"] == "image/png"
+
+
+def test_demo_has_a_pending_change_set_that_copies_an_attachment(tmp_path):
+    c = TestClient(load_demo().build_demo(tmp_path))
+    pending = active(c, "tile-counter")["pending_approval"]
+    rows = {x["path"]: x for x in pending["changes"]}
+    assert rows["docs/datasheets/A3144.pdf"]["from_attachment"] == "A3144-datasheet.pdf"
+    assert "from_attachment" not in rows["README.md"]

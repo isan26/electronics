@@ -132,6 +132,38 @@ class ProposeChange(_WorkspaceTool):
         return self._guard(lambda: ChangeSet(self._ws).propose(path, content, delete))
 
 
+class _CopyArgs(BaseModel):
+    attachment: str = Field(..., description="The name of one of the user's Attachments in this Session")
+    path: str = Field(..., description="Where to put the copy, relative to the Project root, "
+                                       "e.g. docs/datasheets/A3144.pdf")
+
+
+class CopyAttachment(_WorkspaceTool):
+    name: str = "copy_attachment"
+    description: str = (
+        "Propose keeping one of the user's Attachments in the Project by copying it, byte for byte, to a "
+        "path. It is added to the Change Set like any other file; nothing in the Project changes until "
+        "the user approves the whole Change Set."
+    )
+    args_schema: type[BaseModel] = _CopyArgs
+    _store: AttachmentStore | None = PrivateAttr()
+    _records: Callable[[], list[dict]] = PrivateAttr()
+
+    def __init__(self, ws: ProjectWorkspace, store: AttachmentStore | None, records: Callable[[], list[dict]],
+                 **kw: Any):
+        super().__init__(ws, **kw)
+        self._store = store
+        self._records = records  # the Session's Attachments so far, oldest first
+
+    def _run(self, attachment: str, path: str) -> str:
+        rec = next((r for r in reversed(self._records()) if r["name"] == attachment), None)
+        if rec is None or self._store is None:
+            known = attachment_names(self._records()) or "none"
+            return f"Refused: no Attachment named {attachment!r} in this Session (Attachments: {known})"
+        src = self._store.path(rec)
+        return self._guard(lambda: ChangeSet(self._ws).propose_copy(path, src, rec["name"], rec.get("kind", "text")))
+
+
 # -- path guard and stop hooks -------------------------------------------------
 
 _agent_workspaces: dict[str, ProjectWorkspace] = {}
@@ -261,8 +293,12 @@ def make_session_flow(
                 registered.append(str(agent.id))
                 return agent
 
+            def session_attachments() -> list[dict]:
+                return sent_attachments([*transcript, {"attachments": list(turn_attachments)}])
+
             def tools_for(key: str) -> list[BaseTool]:
-                tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws)]
+                tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws),
+                                         CopyAttachment(ws, attachments, session_attachments)]
                 if key == "research":
                     tools += [WebSearch(model=model_for("Research")), FetchPage()]
                 if key != "qa":  # QA reviews the Change Set; it has no one to ask
@@ -303,7 +339,7 @@ def make_session_flow(
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
                 return waiting(key, agent.kickoff(task).raw)
 
-            lead_tools = [*read_tools(ws), ProposeChange(ws),
+            lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments, session_attachments),
                           DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),
                           RaiseQuestion(questions, "Lead")]
             if new_project:

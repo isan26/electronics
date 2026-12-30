@@ -6,8 +6,9 @@ import StlViewer from "./StlViewer";
 import { reportVerdict } from "./qa";
 
 // `added`/`removed` are the diff's line counts (null for a binary file, which has no text diff).
+// `from_attachment` names the user's Attachment when the file is a copy of one.
 export type Change = { path: string; action: "add" | "change" | "delete"; diff: string | null;
-  added?: number | null; removed?: number | null;
+  added?: number | null; removed?: number | null; from_attachment?: string;
   check?: { ok: boolean; problems: string[] }; preview?: "stl" | "kicad" };
 export type GitFile = { status: string; path: string };
 export type Verification = { ok: boolean; checks: { name: string; status: "pass" | "fail" | "not_checked"; messages: string[] }[] };
@@ -86,10 +87,12 @@ export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason,
                   <span className="visually-hidden">{ACTION[c.action]} </span>
                   <span className="cs-path">{c.path}</span>
                   {c.check && <CheckMark status={c.check.ok ? "ok" : "fail"} label={c.check.ok ? "Parametric Model" : "Parametric Model failing"} />}
-                  <span className="cs-counts">{c.added == null ? <span className="cs-binary">binary</span> : <>
-                    {c.added > 0 && <span className="add">+{c.added}</span>}
-                    {c.removed! > 0 && <span className="del">−{c.removed}</span>}</>}
-                  </span>
+                  {c.from_attachment
+                    ? <span className="cs-counts cs-origin" title={`A copy of your Attachment ${c.from_attachment}`}>from your Attachment</span>
+                    : <span className="cs-counts">{c.added == null ? <span className="cs-binary">binary</span> : <>
+                      {c.added > 0 && <span className="add">+{c.added}</span>}
+                      {c.removed! > 0 && <span className="del">−{c.removed}</span>}</>}
+                    </span>}
                   {open ? <ChevronDown size={15} className="cs-chevron" aria-hidden="true" /> : <ChevronRight size={15} className="cs-chevron" aria-hidden="true" />}
                 </button>
                 {preview && (
@@ -104,6 +107,7 @@ export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason,
                   {c.check && !c.check.ok && <p className="cs-check-fail">Parametric Model failing: {c.check.problems.join("; ")}</p>}
                   {preview && c.preview === "stl" && <StlViewer url={staged("staged", c.path)} />}
                   {preview && c.preview === "kicad" && <KicadPreview url={staged("preview", c.path)} />}
+                  {c.from_attachment && <p className="cs-nodiff">A copy of your Attachment {c.from_attachment}.</p>}
                   {c.diff !== null ? <Diff text={c.diff} /> : <p className="cs-nodiff">Binary file, no text diff.</p>}
                 </div>
               )}

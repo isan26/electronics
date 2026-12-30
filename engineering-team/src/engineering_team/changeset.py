@@ -23,6 +23,7 @@ class ChangeSet:
         self.ws = ws
         self.dir = getattr(ws, "staging_dir", None) or ws.root / STAGING
         self.manifest = self.dir / "changeset.json"
+        self.origins_file = self.dir / "origins.json"  # {rel: {name, kind}} for copied Attachments
 
     # -- staging --------------------------------------------------------------
     @property
@@ -86,7 +87,40 @@ class ChangeSet:
             entries[rel] = "change" if target.is_file() else "add"
         self.dir.mkdir(parents=True, exist_ok=True)
         self.manifest.write_text(json.dumps(entries, indent=1))
+        self._set_origin(rel, None)  # new content replaces a copied Attachment
         return f"Staged {entries[rel]} of {rel}. The user will review the Change Set."
+
+    def propose_copy(self, path: str, src: Path, attachment: str, kind: str = "text") -> str:
+        """Stage a byte-for-byte copy of an Attachment at `path`, recording where it came from.
+        `kind` is the Attachment's ('text' | 'pdf' | 'image'): only a text one gets a text diff."""
+        rel, target = self._target(path)
+        if rel == WORKSHOP_PATH:
+            raise PathRefused("the Workshop Profile cannot be replaced by an Attachment")
+        entries = self.entries()
+        staged = self.files_dir / rel
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, staged)
+        entries[rel] = "change" if target.is_file() else "add"
+        self.manifest.write_text(json.dumps(entries, indent=1))
+        self._set_origin(rel, {"name": attachment, "kind": kind})
+        return (f"Staged {entries[rel]} of {rel}, a copy of the Attachment {attachment}. "
+                "The user will review the Change Set.")
+
+    def origins(self) -> dict[str, dict]:
+        try:
+            return json.loads(self.origins_file.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _set_origin(self, rel: str, attachment: dict | None) -> None:
+        origins = self.origins()
+        if attachment is None and rel not in origins:
+            return
+        if attachment is None:
+            origins.pop(rel)
+        else:
+            origins[rel] = attachment
+        self.origins_file.write_text(json.dumps(origins, indent=1))
 
     def clear(self) -> None:
         shutil.rmtree(self.dir, ignore_errors=True)
@@ -94,12 +128,14 @@ class ChangeSet:
     # -- review ---------------------------------------------------------------
     def summary(self) -> list[dict]:
         out = []
+        origins = self.origins()
         for rel, action in sorted(self.entries().items()):
             target = self._target(rel)[1]
             old = _text(target) if action != "add" else ""
             new = _text(self.dir / "files" / rel) if action != "delete" else ""
             diff = None
-            if rel.lower().endswith(BINARY_EXT):
+            origin = origins.get(rel) if action != "delete" else None
+            if rel.lower().endswith(BINARY_EXT) or (origin and origin.get("kind") != "text"):
                 pass
             elif old is not None and new is not None:
                 diff = "".join(difflib.unified_diff(
@@ -108,6 +144,8 @@ class ChangeSet:
                     tofile="/dev/null" if action == "delete" else f"b/{rel}"))
             added, removed = _counts(diff) if diff is not None else (None, None)
             item = {"path": rel, "action": action, "diff": diff, "added": added, "removed": removed}
+            if origin:
+                item["from_attachment"] = origin["name"]
             if action != "delete" and rel.lower().endswith(".fcstd"):
                 from .cad import check_parametric
                 item["check"] = check_parametric(self.dir / "files" / rel)
