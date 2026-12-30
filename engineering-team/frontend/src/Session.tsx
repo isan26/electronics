@@ -19,7 +19,8 @@ type Item =
   | { kind: "questions"; id: string; questions: Question[] }
   | ChangeSetItem;
 
-type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[]; attachments?: Attachment[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null };
+type View = Summary & { messages: { role: string; content: string; at?: string; crew?: SavedCrew; stopped?: boolean; questions?: Question[]; attachments?: Attachment[] }[]; pending_approval: { id: string; changes: Change[]; verification?: Verification | null; qa_report?: string | null } | null;
+  replying: { content: string; attachments: Attachment[] } | null }; // a reply still running (e.g. the page was reloaded)
 
 type ProjectRef = { id: string; title: string };
 
@@ -63,6 +64,16 @@ export default function Session({ project: initial, onBack, onWorkshop }:
     draftRef.current = null;
     if (id) fetch(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true }).catch(() => {});
   };
+  // A reply still running when the Session was opened: check back until the server has saved it.
+  const replyPoll = useRef<number | undefined>(undefined);
+  const waitForReply = (id: string) => {
+    window.clearTimeout(replyPoll.current);
+    replyPoll.current = window.setTimeout(() => fetch(`/api/sessions/${id}`).then(json)
+      .then((v: View) => { if (agentRef.current?.threadId === id) show(v); })
+      .catch(() => waitForReply(id)), 2000);
+  };
+  useEffect(() => () => window.clearTimeout(replyPoll.current), []);
+
   useEffect(() => {
     window.addEventListener("pagehide", leaveDraft);
     return () => { window.removeEventListener("pagehide", leaveDraft); leaveDraft(); };
@@ -79,11 +90,17 @@ export default function Session({ project: initial, onBack, onWorkshop }:
         crew: m.crew ? fromSaved(m.crew) : undefined, stopped: m.stopped, attachments: m.attachments },
       ...(m.questions?.length ? [{ kind: "questions" as const, id: `h${n}-q`, questions: m.questions }] : []),
     ]);
+    if (v.replying)
+      xs.push({ kind: "user", id: "replying", text: v.replying.content, attachments: v.replying.attachments });
     if (v.pending_approval)
       xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     setItems(xs);
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
-    setCrew((last?.kind === "assistant" && last.crew) || emptyCrew);
+    setCrew(v.replying ? { ...emptyCrew, lead: "working" } : (last?.kind === "assistant" && last.crew) || emptyCrew);
+    window.clearTimeout(replyPoll.current);
+    setBusy(!!v.replying); // the send button is Stop until the reply is saved
+    if (v.replying) waitForReply(v.id);
+    else setStopping(false);
     setPicked(null);
     setPending([]);
     setRefused([]);

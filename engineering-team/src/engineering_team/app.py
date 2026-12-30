@@ -42,12 +42,22 @@ DRAIN_WAIT = 120.0  # seconds a new message waits for a stopped reply's in-fligh
 
 
 def _sse(events: Iterator[Any], accept: str | None) -> StreamingResponse:
+    """Stream the events. They are produced on their own thread, to the end, even when the client
+    goes away (e.g. the page is reloaded mid-reply): the reply still finishes and is saved."""
     encoder = EventEncoder(accept=accept)
+    q: queue.Queue = queue.Queue()
+    end = object()
+
+    def produce() -> None:
+        try:
+            for event in events:
+                q.put(event)
+        finally:
+            q.put(end)
 
     async def body():
-        it = iter(events)
-        sentinel = object()
-        while (event := await asyncio.to_thread(next, it, sentinel)) is not sentinel:
+        threading.Thread(target=produce, daemon=True).start()
+        while (event := await asyncio.to_thread(q.get)) is not end:
             yield encoder.encode(event)
 
     return StreamingResponse(body(), media_type=encoder.get_content_type())
@@ -171,6 +181,7 @@ def _end_reply(s: Session, run: _Run) -> None:
         ChangeSet(s.ws).clear()
     s.record.save()
     s.draining = False
+    s.replying = None
     s.release()
 
 
@@ -239,7 +250,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
 
     def _view(s: Session) -> dict:
         out = s.record.summary() | {"messages": s.record.messages, "pending_approval": None,
-                                    "open_questions": s.record.open_questions}
+                                    "open_questions": s.record.open_questions, "replying": s.replying}
         if s.interrupt_id and s.record.active:
             cs = ChangeSet(s.ws)
             out["pending_approval"] = {"id": s.interrupt_id, "changes": cs.summary(),
@@ -442,6 +453,7 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
                 raise HTTPException(409, "A message is already running in this Session.")
         s.cancel.clear()
         s.running = True
+        s.replying = {"content": text, "attachments": attachments}  # shown on reopen until it is saved
         if s.interrupt_id:  # moving on without deciding rejects the open Change Set
             s.interrupt_id = None
             ChangeSet(s.ws).clear()

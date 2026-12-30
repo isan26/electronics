@@ -517,6 +517,7 @@ class Session:
         self.questions = questions if questions is not None else ReplyQuestions()  # shared with the Flow
         self.running = False  # a reply is streaming (Stop applies)
         self.draining = False  # a stopped reply's last in-flight call is still finishing
+        self.replying: dict | None = None  # the user message whose reply is running, until it is saved
         self.attachments = attachments  # the Session's Attachments; shared with the Flow
 
         self.ended = False  # a draft the user left while a reply was running: dropped on release
