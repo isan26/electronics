@@ -90,9 +90,8 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     run = run or _Run()
     attachments = attachments or []
     s.attachments.current[:] = attachments  # the Lead's prompt includes them (see make_session_flow)
-    answering = "Storekeeper" if s.is_workshop else "Lead"
-    tr = AguiTranslator(thread_id, run_id, answer_agent=answering)
-    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments, lead=answering)
+    tr = AguiTranslator(thread_id, run_id, answer_agent=s.answering)
+    track = AssignmentTracker(tr, stopped=s.cancel.is_set, attachments=s.attachments, answering=s.answering)
     s.progress = lambda: {"text": tr.streamed_text, "crew": track.saved()}  # shown on reopen, mid-reply
 
     def save_user_message() -> None:  # History is written without approval (and saves the record)
@@ -167,7 +166,7 @@ def _turn(s: Session, text: str, thread_id: str, run_id: str, llm_factory: LlmFa
     s.interrupt_id = f"cs-{uuid.uuid4().hex[:12]}"
     yield from tr.interrupt(
         s.interrupt_id,
-        f"Apply {len(changes)} file change(s) to the {'Workshop Profile' if s.is_workshop else 'Project'}?",
+        f"Apply {len(changes)} file change(s) to the {s.change_set_target}?",
         metadata={"changes": changes, "verification": load_verification(cs.dir),
                   "qa_report": load_qa_report(cs.dir), "choices": ["approved", "rejected"]},
     )
@@ -299,8 +298,10 @@ def create_app(settings: Settings | None = None, llm_factory: LlmFactory | None 
 
     @app.get("/api/workshop")
     def workshop():
-        """The Workshop Profile and its Inventory, read-only (they change only through an approved Change Set)."""
-        return {"markdown": read_workshop_profile(settings.app_dir), "inventory": read_inventory(settings.app_dir)}
+        """The Workshop Profile and its Inventory, read-only (they change only through an approved Change Set).
+        `inventory_error` says why an inventory.csv that does not parse shows no Items (None when it parses)."""
+        items, error = read_inventory(settings.app_dir)
+        return {"markdown": read_workshop_profile(settings.app_dir), "inventory": items, "inventory_error": error}
 
     @app.get("/api/projects")
     def list_projects(page: int = 1):

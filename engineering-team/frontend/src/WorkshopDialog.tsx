@@ -3,11 +3,12 @@ import { Search, Wrench, X } from "lucide-react";
 import Markdown from "./Markdown";
 
 export type Item = { name: string; value: string; notes: string };
-type Profile = { markdown: string; inventory: Item[] };
+// inventory_error: why an inventory.csv that does not parse shows no Items (null when it parses).
+type Profile = { markdown: string; inventory: Item[]; inventory_error: string | null };
 
 // The Workshop Profile, read-only, in a modal over the current page (so a Session stays open): the
 // Inventory as a searchable table, the preferences markdown below it, and a way to the Storekeeper.
-export default function WorkshopDialog({ onClose, onStorekeeper }: { onClose: () => void; onStorekeeper: () => void }) {
+export default function WorkshopDialog({ onClose, onStartWorkshopSession }: { onClose: () => void; onStartWorkshopSession: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -38,13 +39,15 @@ export default function WorkshopDialog({ onClose, onStorekeeper }: { onClose: ()
               <section className="inventory" aria-labelledby="inventory-title">
                 <div className="inventory-head">
                   <h3 id="inventory-title">Inventory <span className="inventory-count">{items.length} {items.length === 1 ? "Item" : "Items"}</span></h3>
-                  <button type="button" className="talk-storekeeper" onClick={onStorekeeper}>
+                  <button type="button" className="talk-storekeeper" onClick={onStartWorkshopSession}>
                     <Wrench size={15} aria-hidden="true" />Talk to the Storekeeper
                   </button>
                 </div>
-                {items.length === 0 ? (
+                {profile.inventory_error ? (
+                  <p className="error">inventory.csv could not be read: {profile.inventory_error}</p>
+                ) : items.length === 0 ? (
                   <p className="inventory-empty">The Inventory is empty. Talk to the Storekeeper: show it photos or
-                    markings of your parts, and it will propose the Items for you to approve.</p>
+                    markings of the things you own, and it will propose the Items for you to approve.</p>
                 ) : (
                   <>
                     <label className="inventory-search">

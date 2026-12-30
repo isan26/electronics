@@ -51,3 +51,24 @@ See the spec: `.scratch/engineering-team/spec-storekeeper-inventory.md`, stories
 - README and `.env.example` document the Storekeeper and `ENGINEERING_TEAM_MODEL_STOREKEEPER`.
 - The frontend is unchanged. The only API change it sees is the added `workshop` field, so it was not rebuilt here.
 
+
+### 2026-12-29: Code review fixes
+
+- **Broken Inventory:** `GET /api/workshop` now also returns `inventory_error`. It is null, or, when `inventory.csv` exists but does not parse, the parse error (and `inventory` is `[]`). The wrench dialog shows "inventory.csv could not be read: …" instead of the empty-Inventory hint. `inventory.read_inventory` returns `(items, error)`. There is a pytest in `test_inventory.py` and an e2e test in `workshop.spec.ts`, which routes `/api/workshop`.
+- **Glossary:** the Storekeeper backstory, the Welcome and wrench-dialog text, the ProjectPicker card ("Add the things you own to the Inventory") and the README no longer use "part" for an Item or for a thing being identified. "Part numbers" and Mechanical's printed parts are unchanged.
+- **One set of Item rules:** `inventory.ITEM_RULES` is used by both the Storekeeper backstory and `MEMORY_PROMPT`. Only the Storekeeper adds "when you can't tell, ask". The routing sentence in `MEMORY_PROMPT` now states each destination once.
+- **Names:**
+  - The flow has one step, `answer_user`, on the `"ANSWER"` route, for the Lead or the Storekeeper. `run_storekeeper` is gone, and so is the `lead` variable that held the Storekeeper.
+  - `AssignmentTracker(..., answering=...)`.
+  - `Session.answering` and `Session.change_set_target` gather the app's per-kind switches.
+  - In `App.tsx`: `startWorkshopSession`, `newWorkshopCount`, and `profileShown` for the dialog flag. The dialog's prop is `onStartWorkshopSession`.
+- **Per-kind differences:**
+  - `Session.tsx` has a `Kind` descriptor (`PROJECT_KIND`/`WORKSHOP_KIND`): answering agent, Change Set target, Crew panel, tool banners, git status and labels.
+  - `session.py` has `storekeeper_tools()` and `web_tools()`. The flow's remaining `workshop` checks (context, answering agent, AGENTS.md note, QA) sit in `answer_user`, whose docstring lists them.
+- **PROFILE_FILES** maps to a `ProfileFile(file, name)` NamedTuple.
+- **History typing:** `SessionRecord.keeps_history` (False on `WorkshopRecord`) replaces the `None` return. `history_dir` is typed `Path`.
+- **Docstring:** `workshop_context`'s docstring now names the Storekeeper.
+- **Web search:** the Storekeeper's `WebSearch` uses Research's model (`web_tools()`).
+- **Subclasses kept (finding g):**
+  - `WorkshopWorkspace` overrides only `resolve`, and adds `discard`. `ChangeSet`, `ProposeChange`, the path guard and the attachment code all take a `ProjectWorkspace` and use its `root`, `app_dir`, `allowed` and `resolve`. Composition would mean a new workspace protocol across those modules, more churn than it saves.
+  - `WorkshopRecord` reuses all of `SessionRecord`'s message, Question and save logic, and overrides only where records live (`path`, `create`, `load`, `list`), plus `active` and `summary`. Composition would mean forwarding about ten fields and `append`. So both stay subclasses.

@@ -44,6 +44,8 @@ def _slug(text: str) -> str:
 class SessionRecord:
     """The persisted part of a Session."""
 
+    keeps_history = True  # a History file in the Project (a Workshop Session has none)
+
     def __init__(self, project_root: Path, data: dict):
         self.project_root = Path(project_root)
         self.data = data
@@ -72,8 +74,8 @@ class SessionRecord:
         return self.project_root / SESSIONS / f"{self.id}.json"
 
     @property
-    def history_dir(self) -> Path | None:
-        """Where the Session's History file goes (None: it has no History)."""
+    def history_dir(self) -> Path:
+        """Where the Session's History file goes, when it keeps_history."""
         return self.project_root / HISTORY
 
     @property
@@ -133,7 +135,7 @@ class SessionRecord:
         label = message_label(content, attachments)
         if self.data["title"] is None:
             self.data["title"] = label.splitlines()[0][:80] if label else "Session"
-        if self.history_dir is not None and self.data["history_file"] is None:
+        if self.keeps_history and self.data["history_file"] is None:
             day = dt.date.today().isoformat()
             name = f"{day}-{_slug(label)}-{self.id[:6]}.md"
             self.data["history_file"] = name
@@ -143,7 +145,7 @@ class SessionRecord:
         self.messages.append(new_message(role, content, crew, stopped, questions, attachments)
                              | {"at": at or dt.datetime.now().isoformat(timespec="seconds")})
         self.save()
-        if self.history_dir is None:
+        if not self.keeps_history:
             return
         label = "User" if role == "user" else "Crew"
         with (self.history_dir / self.data["history_file"]).open("a", encoding="utf-8") as f:

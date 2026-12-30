@@ -123,7 +123,7 @@ The list is deliberately approximate. It records what I have now, not how or whe
 - Their records, Attachments and staging live under a git-ignored workshop folder in the app directory, never in a Project. The record keeps messages, a pending Change Set and Questions as Project Sessions do, so a reload restores them.
 - Attachments use the existing upload, storage and native image/PDF path. Photos are passed natively to the Storekeeper's kickoff.
 - Approving a Workshop Session's Change Set writes only Workshop Profile files.
-- `GET /api/workshop` returns `{markdown, inventory: [{name, value, notes}, …]}`.
+- `GET /api/workshop` returns `{markdown, inventory: [{name, value, notes}, …], inventory_error}`. `inventory_error` is null, or, when `inventory.csv` exists but does not parse, the reason (and `inventory` is empty); the wrench dialog shows "inventory.csv could not be read: …" instead of the empty-Inventory hint.
 
 **Frontend**
 - The wrench dialog shows a searchable read-only Inventory table (a case-insensitive filter over name, value and notes), the preferences markdown below it, an empty-Inventory hint, and a "Talk to the Storekeeper" button that creates a Workshop Session and opens it.

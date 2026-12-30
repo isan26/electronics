@@ -11,6 +11,20 @@ INVENTORY_FILE = "inventory.csv"
 INVENTORY_TEMPLATE = "inventory.example.csv"
 COLUMNS = ["name", "value", "notes"]
 
+# How Items are kept, for every agent that writes the Inventory: the Storekeeper and the summariser.
+ITEM_RULES = f"""Item rules for the Inventory (a CSV file with the header {','.join(COLUMNS)}):
+- One Item per name and value, on one line of the CSV. The same thing kept in two places is one Item,
+  with both places in its notes.
+- Put a difference that matters, such as the package, into the name, e.g. LM358 (SOIC-8) next to
+  LM358 (DIP-8).
+- Leave value blank when it does not apply (e.g. a multimeter or a printer).
+- Quantity, package, location, specs and anything else go into notes as free text ('~20',
+  'a handful', 'blue drawer 3').
+- Add to the matching Item instead of adding a second one for the same thing.
+- Remove an Item when the user says none are left. Change a quantity only when the user says so;
+  never guess what they have used.
+- Keep every other Item as it is. Quote a field that contains a comma, a quote or a newline."""
+
 
 def ensure_inventory(app_dir: Path) -> Path:
     """Copy the template to the Inventory if it is missing; never overwrite."""
@@ -55,12 +69,13 @@ def parse(text: str) -> list[dict[str, str]]:
     return rows
 
 
-def read_inventory(app_dir: Path | None) -> list[dict[str, str]]:
-    """The Items on disk; a file that does not parse (hand-edited) reads as empty."""
+def read_inventory(app_dir: Path | None) -> tuple[list[dict[str, str]], str | None]:
+    """The Items on disk, and None; or, for a file that does not parse (hand-edited), no Items and
+    the reason it does not."""
     try:
-        return parse(read_inventory_text(app_dir))
-    except ValueError:
-        return []
+        return parse(read_inventory_text(app_dir)), None
+    except ValueError as e:
+        return [], str(e)
 
 
 def render(rows: list[dict[str, str]]) -> str:

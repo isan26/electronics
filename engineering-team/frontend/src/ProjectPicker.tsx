@@ -47,7 +47,7 @@ export default function ProjectPicker({ data, error, onOpen, onPage, workshop, o
                   <button type="button" className="project-card workshop-session" onClick={() => onOpen("workshop")}>
                     <span className="new-project-icon" aria-hidden="true"><Wrench size={19} strokeWidth={2.2} /></span>
                     <span className="new-project-title">Talk to the Storekeeper</span>
-                    <span className="new-project-note">Catalogue your parts in the Inventory</span>
+                    <span className="new-project-note">Add the things you own to the Inventory</span>
                   </button>
                 </li>
               )}

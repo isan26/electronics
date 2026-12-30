@@ -73,9 +73,9 @@ shows it read-only.
 
 **The Storekeeper** — an agent outside the Crew that keeps the Inventory. You talk to it directly in a
 **Workshop Session**, which belongs to no Project (`POST /api/workshop/sessions`; past ones are listed by
-`GET /api/workshop/sessions`). Show it photos of parts or type their markings: it identifies each part,
-says how sure it is, looks markings up on the web, and asks a Question only when a part's identity is in
-doubt. It records whatever you mention (quantity, package, location) in `notes`, merges matching Items,
+`GET /api/workshop/sessions`). Show it photos of the things you own or type their markings: it identifies each
+one, says how sure it is, looks markings up on the web, and asks a Question only when what something is
+is in doubt. It records whatever you mention (quantity, package, location) in `notes`, merges matching Items,
 removes Items you have run out of, records stated preferences in `workshop.md`, and answers questions
 about your Inventory. Its only tools are web search, page fetch, `propose_change` for the two Workshop
 Profile files and `raise_question`: it has no access to your Projects and no CAD or PCB tools. Every edit

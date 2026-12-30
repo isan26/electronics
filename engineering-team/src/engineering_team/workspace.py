@@ -7,6 +7,7 @@ refused if it leaves the Project root (including symlink escapes), enters
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
 
 from .inventory import INVENTORY_FILE, INVENTORY_PATH
 
@@ -20,10 +21,15 @@ WORKSHOP_PATH = "@engineering-team/workshop.md"
 WORKSHOP_FILE = "workshop.md"
 WORKSHOP_TEMPLATE = "workshop.example.md"
 
-# The Workshop Profile's files a Change Set may target (alias -> (file in the app dir, name)).
-# Read tools never reach them; their content is in context.
-PROFILE_FILES = {WORKSHOP_PATH: (WORKSHOP_FILE, "the Workshop Profile"),
-                 INVENTORY_PATH: (INVENTORY_FILE, "the Inventory")}
+class ProfileFile(NamedTuple):
+    file: str  # in the app dir
+    name: str  # as messages to the agents name it
+
+
+# The Workshop Profile's files a Change Set may target, by alias. Read tools never reach them;
+# their content is in context.
+PROFILE_FILES = {WORKSHOP_PATH: ProfileFile(WORKSHOP_FILE, "the Workshop Profile"),
+                 INVENTORY_PATH: ProfileFile(INVENTORY_FILE, "the Inventory")}
 
 
 class PathRefused(ValueError):
@@ -58,7 +64,7 @@ class ProjectWorkspace:
         """Resolve a Project-relative path, or raise PathRefused."""
         rel = (path or ".").strip() or "."
         if rel in PROFILE_FILES:
-            name = PROFILE_FILES[rel][1]
+            name = PROFILE_FILES[rel].name
             raise PathRefused(f"{rel!r} is {name}: it is in your context; change it with propose_change")
         p = Path(rel)
         target = (p if p.is_absolute() else self.root / p).resolve()

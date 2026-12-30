@@ -63,9 +63,9 @@ def test_owned_things_preferences_and_project_facts_each_land_in_their_place(pro
     intr = interrupt(send(c, sid, "12 V supply. I got a Hakko FX-888D. Through-hole only from now on."))
     seen = prompt_text(mem.calls[-1])
     assert "a thing the user owns (or no longer owns) goes to the Inventory" in seen
-    assert "an owned thing goes to the Inventory and NOT to either markdown file" in seen
-    assert "one row per name and value" in seen and "remove the row of an Item the user has run out of" in seen
-    assert "put quantity, package, location, specs" in seen
+    assert "goes to the Inventory and NOT to either markdown file" in seen
+    assert "One Item per name and value" in seen and "Remove an Item when the user says none are left" in seen
+    assert "Quantity, package, location, specs and anything else go into notes" in seen
     assert set(changes(intr)) == {".crew/memory.md", WP, INV} and len(mem.calls) == 1
     resume(c, sid, intr["id"], "approved")
     assert (a / "inventory.csv").read_text() == inv

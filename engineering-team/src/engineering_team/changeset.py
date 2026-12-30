@@ -60,7 +60,7 @@ class ChangeSet:
 
     def _target(self, path: str) -> tuple[str, Path]:
         if path in PROFILE_FILES and self.ws.app_dir:
-            return path, self.ws.app_dir / PROFILE_FILES[path][0]  # the only targets outside the Project
+            return path, self.ws.app_dir / PROFILE_FILES[path].file  # the only targets outside the Project
         target = self.ws.resolve(path)
         rel = target.relative_to(self.ws.root).as_posix() if target != self.ws.root else "."
         if rel == "." or any(rel == d or rel.startswith(d + "/")
@@ -75,7 +75,7 @@ class ChangeSet:
     def propose(self, path: str, content: str | None, delete: bool = False) -> str:
         rel, target = self._target(path)
         if delete and rel in PROFILE_FILES:
-            raise PathRefused(f"{PROFILE_FILES[rel][1]} cannot be deleted")
+            raise PathRefused(f"{PROFILE_FILES[rel].name} cannot be deleted")
         if rel == INVENTORY_PATH and not delete:
             try:
                 parse(content or "")
@@ -102,7 +102,7 @@ class ChangeSet:
         `kind` is the Attachment's ('text' | 'pdf' | 'image'): only a text one gets a text diff."""
         rel, target = self._target(path)
         if rel in PROFILE_FILES:
-            raise PathRefused(f"{PROFILE_FILES[rel][1]} cannot be replaced by an Attachment")
+            raise PathRefused(f"{PROFILE_FILES[rel].name} cannot be replaced by an Attachment")
         entries = self.entries()
         staged = self.files_dir / rel
         staged.parent.mkdir(parents=True, exist_ok=True)

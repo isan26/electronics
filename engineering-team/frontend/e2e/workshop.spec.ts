@@ -50,6 +50,16 @@ test("the wrench dialog shows the Inventory as a table, searchable across all th
   await expect(rows(page)).toHaveCount(4);
 });
 
+test("an inventory.csv that does not parse shows its error in the dialog, not the empty-Inventory hint", async ({ page }) => {
+  const error = "row 2 of the Inventory has 4 fields, not 3 (quote a value or notes that contains a comma)";
+  await page.route("/api/workshop", (r) => r.fulfill({ json: { markdown: "# Workshop Profile\n", inventory: [], inventory_error: error } }));
+  await page.goto("/");
+  await openDialog(page);
+  await expect(dialog(page)).toContainText(`inventory.csv could not be read: ${error}`);
+  await expect(dialog(page)).not.toContainText("The Inventory is empty");
+  await expect(dialog(page).getByRole("button", { name: "Talk to the Storekeeper" })).toBeVisible();
+});
+
 test("Talk to the Storekeeper opens a Workshop Session, whose Change Set updates the Inventory", async ({ page }) => {
   await page.goto("/");
   await openDialog(page);

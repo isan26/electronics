@@ -18,9 +18,9 @@ export default function App() {
     const m = SESSION_HASH.exec(location.hash);
     return m ? { resume: m[1] } : null;
   });
-  const [workshop, setWorkshop] = useState(false);
+  const [profileShown, setProfileShown] = useState(false); // the Workshop Profile dialog
   const [workshopSessions, setWorkshopSessions] = useState<Summary[]>([]);
-  const [started, setStarted] = useState(0);
+  const [newWorkshopCount, setNewWorkshopCount] = useState(0); // each new Workshop Session gets its own page
 
   useEffect(() => {
     fetch(`/api/projects?page=${page}`)
@@ -34,7 +34,12 @@ export default function App() {
   }, [reload]);
 
   // A new Workshop Session (from the picker or the wrench dialog, which closes).
-  const storekeeper = () => { setWorkshop(false); setStarted((n) => n + 1); setOpen({ workshop: started + 1 }); };
+  const startWorkshopSession = () => {
+    setProfileShown(false);
+    const n = newWorkshopCount + 1;
+    setNewWorkshopCount(n);
+    setOpen({ workshop: n });
+  };
   const resumeSession = (id: string) => setOpen({ resume: id });
   const deleteWorkshopSession = (s: Summary) => {
     if (!confirm(`Delete the Workshop Session "${s.title ?? "(empty)"}" and its Attachments?`)) return;
@@ -51,7 +56,7 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const dialog = workshop && <WorkshopDialog onClose={() => setWorkshop(false)} onStorekeeper={storekeeper} />;
+  const dialog = profileShown && <WorkshopDialog onClose={() => setProfileShown(false)} onStartWorkshopSession={startWorkshopSession} />;
   // Reload the picker on return, so a newly created Project shows up.
   if (open) {
     const resume = typeof open === "object" && "resume" in open ? open.resume : undefined;
@@ -60,7 +65,7 @@ export default function App() {
     return (
       <>
         <Session key={resume ?? (fresh ? `workshop-${fresh}` : project?.id ?? "new")} resume={resume}
-          workshop={!!fresh} project={project} onWorkshop={() => setWorkshop(true)}
+          workshop={!!fresh} project={project} onWorkshop={() => setProfileShown(true)}
           onBack={() => { if (SESSION_HASH.test(location.hash)) history.pushState(null, "", location.pathname + location.search); back(); }} />
         {dialog}
       </>
@@ -69,8 +74,8 @@ export default function App() {
 
   return (
     <>
-      <TopBar onWorkshop={() => setWorkshop(true)} />
-      <ProjectPicker data={data} error={error} onOpen={(p) => (p === "workshop" ? storekeeper() : setOpen(p))}
+      <TopBar onWorkshop={() => setProfileShown(true)} />
+      <ProjectPicker data={data} error={error} onOpen={(p) => (p === "workshop" ? startWorkshopSession() : setOpen(p))}
         workshop={workshopSessions} onResume={resumeSession} onDelete={deleteWorkshopSession}
         onPage={(n) => { setPage(n); window.scrollTo(0, 0); }} />
       {dialog}

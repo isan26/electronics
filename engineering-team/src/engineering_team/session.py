@@ -26,7 +26,7 @@ from .attachments import (AttachmentStore, assignment_block, attachment_names, i
 from .cad import NOT_CONNECTED
 from .changeset import ChangeSet
 from .questions import NAME as RAISE_QUESTION, RaiseQuestion, ReplyQuestions, open_questions_block
-from .inventory import COLUMNS, INVENTORY_PATH, parse, read_inventory_text, render
+from .inventory import COLUMNS, INVENTORY_PATH, ITEM_RULES, parse, read_inventory_text, render
 from .workspace import WORKSHOP_PATH, PathRefused, ProjectWorkspace, read_workshop_profile
 
 CONTEXT_FILES = [
@@ -53,7 +53,7 @@ STOPPED_NOTE = "Stopped by the user before the reply finished."
 
 
 from .crew import (  # noqa: E402
-    SPECIALISTS, STOREKEEPER, DelegateToSpecialist, FetchPage, WebSearch, cad_note, kicad_note, default_llm_factory,
+    LEAD, SPECIALISTS, STOREKEEPER, DelegateToSpecialist, FetchPage, WebSearch, cad_note, kicad_note, default_llm_factory,
     lead_backstory, model_for, qa_task, specialist_agent, storekeeper_agent,
 )
 
@@ -208,7 +208,8 @@ def install_path_guard() -> None:
 # -- the flow -----------------------------------------------------------------
 
 def workshop_context(ws: ProjectWorkspace) -> str:
-    """The Workshop Profile and its Inventory, read fresh each run, for the Lead and every Specialist."""
+    """The Workshop Profile and its Inventory, read fresh each run, for every agent: the Lead, every
+    Specialist and the Storekeeper (inside storekeeper_context)."""
     if ws.app_dir is None:
         return ""
     text = read_workshop_profile(ws.app_dir).strip()
@@ -232,6 +233,20 @@ def storekeeper_context(ws: ProjectWorkspace) -> str:
     raw = read_inventory_text(ws.app_dir).strip() or ",".join(COLUMNS)
     return (workshop_context(ws) + f"\n\n## Current Inventory CSV ({INVENTORY_PATH})\n\nThe complete file as it "
             "is now. Edit it into the complete new CSV when you propose a change:\n\n```csv\n" + raw + "\n```")
+
+
+def web_tools() -> list[BaseTool]:
+    """Web lookup, for Research and the Storekeeper; the search runs on Research's model."""
+    return [WebSearch(model=model_for(SPECIALISTS["research"].role)), FetchPage()]
+
+
+def storekeeper_tools(ws: ProjectWorkspace, questions: ReplyQuestions) -> list[BaseTool]:
+    """No Project tools, no Specialists, no CAD: web lookup, the two Workshop Profile files, Questions."""
+    return [*web_tools(), ProposeChange(ws, description=(
+                f"Propose the complete new content of {INVENTORY_PATH} or {WORKSHOP_PATH}, the only "
+                "files you can change. It is added to the Change Set; nothing changes until the user "
+                "approves the whole Change Set.")),
+            RaiseQuestion(questions, STOREKEEPER.role)]
 
 
 def load_context(ws: ProjectWorkspace) -> str:
@@ -280,24 +295,18 @@ def make_session_flow(
     @ConversationConfig(system_prompt="", trace_scope="turn")
     class SessionFlow(Flow[ConversationState]):
         def route_turn(self, context):
-            return "STOREKEEPER" if workshop else "LEAD"
+            return "ANSWER"
 
-        @listen("STOREKEEPER")
-        def run_storekeeper(self) -> str:
-            """In a Workshop Session, every message goes to the Storekeeper."""
-            return self.run_lead()
-
-        @listen("LEAD")
-        def run_lead(self) -> str:
-            """Every message goes to the Lead (the Storekeeper, in a Workshop Session)."""
+        @listen("ANSWER")
+        def answer_user(self) -> str:
+            """Every message goes to the agent answering the user: the Lead, or the Storekeeper in a
+            Workshop Session (which has no Project: no Specialists, no AGENTS.md note, no QA)."""
             if workshop:
                 context = storekeeper_context(ws)
-            elif new_project:
-                context = NEW_PROJECT_CONTEXT
             else:
-                context = load_context(ws)  # loaded at the start of every run
-            if not workshop and (profile := workshop_context(ws)):
-                context += "\n\n" + profile
+                context = NEW_PROJECT_CONTEXT if new_project else load_context(ws)  # loaded at the start of every run
+                if profile := workshop_context(ws):
+                    context += "\n\n" + profile
             questions.clear()
             waiting_on = [dict(q) for q in open_questions]  # unanswered when this turn started
             user_message = self.state.current_user_message or ""
@@ -316,7 +325,7 @@ def make_session_flow(
                 tools: list[BaseTool] = [*read_tools(ws), ProposeChange(ws),
                                          CopyAttachment(ws, attachments)]
                 if key == "research":
-                    tools += [WebSearch(model=model_for("Research")), FetchPage()]
+                    tools += web_tools()
                 if key != "qa":  # QA reviews the Change Set; it has no one to ask
                     tools.append(RaiseQuestion(questions, SPECIALISTS[key].role))
                 return tools
@@ -368,22 +377,17 @@ def make_session_flow(
                 agent = register(specialist_agent(key, tools_for(key), llm, context))
                 return answer(agent.kickoff(task, **kickoff).raw)
 
-            lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments),
-                          DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),
-                          RaiseQuestion(questions, "Lead")]
-            if new_project:
-                from .scaffold import ProposeNewProject
-                lead_tools.insert(0, ProposeNewProject(ws))
-            if workshop:  # no Project tools, no Specialists, no CAD
-                lead = register(storekeeper_agent(
-                    [WebSearch(model=model_for(STOREKEEPER.role)), FetchPage(), ProposeChange(ws, description=(
-                        f"Propose the complete new content of {INVENTORY_PATH} or {WORKSHOP_PATH}, the only "
-                        "files you can change. It is added to the Change Set; nothing changes until the user "
-                        "approves the whole Change Set.")),
-                     RaiseQuestion(questions, STOREKEEPER.role)],
-                    llm_factory(STOREKEEPER.role), context))
+            if workshop:
+                answering = register(storekeeper_agent(storekeeper_tools(ws, questions),
+                                                       llm_factory(STOREKEEPER.role), context))
             else:
-                lead = register(Agent(
+                lead_tools = [*read_tools(ws), ProposeChange(ws), CopyAttachment(ws, attachments),
+                              DelegateToSpecialist(run_specialist, cancel=cancel, questions=questions),
+                              RaiseQuestion(questions, "Lead")]
+                if new_project:
+                    from .scaffold import ProposeNewProject
+                    lead_tools.insert(0, ProposeNewProject(ws))
+                answering = register(Agent(
                     role="Lead",
                     goal=("Help the user start a new electronics Project." if new_project else
                           f"Help the user with the electronics Project '{project_title}'."),
@@ -412,7 +416,7 @@ def make_session_flow(
                     prompt = f"Conversation so far:\n{history}\n\nUser's new message:\n{prompt}"
                 if cancel.is_set():
                     return STOPPED_NOTE
-                reply = lead.kickoff(prompt, input_files=files or None).raw
+                reply = answering.kickoff(prompt, input_files=files or None).raw
                 changes = ChangeSet(ws).summary()
                 if changes and not workshop and not cancel.is_set():  # QA always runs last on a run that produced changes
                     gate = None
@@ -467,19 +471,15 @@ MEMORY_PROMPT = """You keep three short files of lasting facts (not transcripts)
 - Inventory (CSV, header name,value,notes): everything the user owns: components, boards, modules,
   tools, 3D printers (with their bed sizes and nozzles in notes), filament and other materials.
 Given the three files and the latest exchange, decide whether any should change.
-Route each fact by kind: a thing the user owns (or no longer owns) goes to the Inventory; any other
-workshop fact goes to the Workshop Profile; a workshop fact goes to the Workshop Profile and NOT to Memory,
-and an owned thing goes to the Inventory and NOT to either markdown file; a fact about this Project
+Route each fact by kind:
+a thing the user owns (or no longer owns) goes to the Inventory and NOT to either markdown file;
+any other workshop fact goes to the Workshop Profile and NOT to Memory; a fact about this Project
 goes to Memory. This holds for answers to the Crew's Questions (e.g. the printer's bed size belongs in
 that printer's Inventory notes) and for facts the user mentions in passing (e.g. "I just got a P1S",
 "I just bought ten BC547s", "I only want through-hole from now on").
 Keep one line per fact: when a new fact contradicts or updates a line, replace that line instead of
 adding a second one; keep the Workshop Profile's headings and every unrelated line as they are.
-Inventory rules: one row per name and value; merge an Item into the matching row instead of adding a
-second one (put a difference that matters, such as the package, into the name, e.g. LM358 (SOIC-8));
-remove the row of an Item the user has run out of; put quantity, package, location, specs and
-anything else in notes as free text; leave value blank when it doesn't apply; keep every other row
-as it is. Quote a field that contains a comma, a quote or a newline.
+""" + ITEM_RULES + """
 Reply exactly NO_CHANGE if no file should change. Otherwise reply with only the file(s) that
 change, each complete, in this format:
 <memory>
@@ -587,6 +587,17 @@ class Session:
         """A Workshop Session: the user and the Storekeeper, with no Project."""
         from .workshop import WorkshopWorkspace
         return isinstance(self.ws, WorkshopWorkspace)
+
+    # What differs by kind of Session, for the app (the flow has its own: see make_session_flow).
+    @property
+    def answering(self) -> str:
+        """The role of the agent answering the user."""
+        return STOREKEEPER.role if self.is_workshop else LEAD.role
+
+    @property
+    def change_set_target(self) -> str:
+        """What an approved Change Set changes."""
+        return "Workshop Profile" if self.is_workshop else "Project"
 
     def end_draft(self) -> None:
         """The draft ends (left by the user, or the app stops): stop its reply and drop its staged

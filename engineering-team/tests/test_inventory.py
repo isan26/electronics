@@ -35,7 +35,17 @@ def test_api_returns_rows_with_commas_and_quotes_in_notes(projects_root, make_cl
     assert make_client().get("/api/workshop").json() == {
         "markdown": "# Workshop Profile\n",
         "inventory": [{"name": "Resistor", "value": "10k", "notes": "~50, blue drawer 3"},
-                      {"name": "Prusa MK4", "value": "", "notes": 'bed 250 x 210 mm, the "good" one'}]}
+                      {"name": "Prusa MK4", "value": "", "notes": 'bed 250 x 210 mm, the "good" one'}],
+        "inventory_error": None}
+
+
+def test_api_reports_an_inventory_that_does_not_parse_instead_of_an_empty_one(projects_root, make_client):
+    a = app_dir(projects_root)
+    (a / "inventory.csv").write_text("name,value,notes\nResistor,10k,~50,blue drawer 3\n")
+    got = make_client().get("/api/workshop").json()
+    assert got["inventory"] == []
+    assert got["inventory_error"] == ("row 2 of the Inventory has 4 fields, not 3 "
+                                      "(quote a value or notes that contains a comma)")
 
 
 def test_rendered_inventory_reaches_lead_specialists_and_drafts(projects_root, make_client):

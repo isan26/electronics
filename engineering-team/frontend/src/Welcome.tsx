@@ -7,7 +7,7 @@ const NEW_PROJECT = [
   "A wall bracket for my soldering station",
 ];
 const WORKSHOP = [
-  "Identify this SMD part: SOT-23, marked 1AM",
+  "Identify this SMD component: SOT-23, marked 1AM",
   "What op-amps do I have?",
   "I've used up all my 100nF capacitors",
 ];
@@ -28,7 +28,7 @@ export default function Welcome({ project, workshop, onPick, disabled }:
       <div className="welcome-icon">{workshop ? <Wrench size={24} aria-hidden="true" /> : <Users size={24} aria-hidden="true" />}</div>
       <h1>{workshop ? "What's in the drawer?" : project ? `What's next for ${project}?` : "What do you want to build?"}</h1>
       <p>{workshop
-        ? "Show the Storekeeper photos of your parts or type their markings. It identifies them and proposes Inventory changes for you to approve. It can also tell you what you have."
+        ? "Show the Storekeeper photos of the things you own or type their markings. It identifies them and proposes Inventory changes for you to approve. It can also tell you what you have."
         : project
         ? `Ask the Lead for a change, a check or a new part. ${ATTACH}`
         : `Describe the device. ${ATTACH}`}</p>

@@ -55,7 +55,10 @@ class WorkshopWorkspace(ProjectWorkspace):
 
 
 class WorkshopRecord(SessionRecord):
-    """The persisted part of a Workshop Session. Every Workshop Session stays writable."""
+    """The persisted part of a Workshop Session. Every Workshop Session stays writable, and it has
+    no History file: History belongs to a Project."""
+
+    keeps_history = False
 
     def __init__(self, app_dir: Path, data: dict):
         super().__init__(workshop_root(app_dir), data)
@@ -63,10 +66,6 @@ class WorkshopRecord(SessionRecord):
     @property
     def path(self) -> Path:
         return self.project_root / "sessions" / f"{self.id}.json"
-
-    @property
-    def history_dir(self) -> Path | None:
-        return None
 
     @property
     def active(self) -> bool:
