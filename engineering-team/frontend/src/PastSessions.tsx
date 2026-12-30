@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 import IconButton from "./IconButton";
 
-export type Summary = { id: string; project_id: string | null; created: string; title: string | null; active: boolean; read_only: boolean };
+export type Summary = { id: string; project_id: string | null; created: string; title: string | null; active: boolean; read_only: boolean;
+  workshop?: boolean };
 
 // The Past Sessions icon button and its menu; Escape or a click outside closes it.
-export default function PastSessions({ sessions, current, onPick }:
-  { sessions: Summary[]; current?: string; onPick: (id: string) => void }) {
+// `heading` names the group (e.g. "Workshop", for Workshop Sessions).
+export default function PastSessions({ sessions, current, onPick, heading }:
+  { sessions: Summary[]; current?: string; onPick: (id: string) => void; heading?: string }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -25,6 +27,7 @@ export default function PastSessions({ sessions, current, onPick }:
       </IconButton>
       {open && (
         <ul className="menu-list">
+          {heading && <li className="menu-heading" role="presentation">{heading}</li>}
           {sessions.length === 0 && <li className="menu-empty">No Sessions yet</li>}
           {sessions.map((x) => (
             <li key={x.id}>
@@ -32,7 +35,7 @@ export default function PastSessions({ sessions, current, onPick }:
                 onClick={() => { setOpen(false); onPick(x.id); }} autoFocus={x.id === current}>
                 <span className="menu-date">{x.created.slice(0, 10)}</span>
                 <span className="menu-title">{x.title ?? "(empty)"}</span>
-                {x.active && <span className="menu-tag">active</span>}
+                {x.active && !x.workshop && <span className="menu-tag">active</span>}
               </button>
             </li>
           ))}

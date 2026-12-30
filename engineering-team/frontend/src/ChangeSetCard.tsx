@@ -21,8 +21,9 @@ const ACTION = { add: "added", change: "changed", delete: "deleted" } as const;
 // A Change Set in the Session: its state, QA and verification badges, one row per file (click to
 // open its diff; a preview is opened from its row) and, while it waits, the reason field with
 // Reject and Approve in the footer.
-export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason, onReason, onDecide }: {
+export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason, onReason, onDecide, target = "Project" }: {
   card: ChangeSetItem; sessionId?: string; readOnly: boolean; busy: boolean;
+  target?: "Project" | "Workshop Profile"; // what approving writes to
   reason: string; onReason: (r: string) => void; onDecide: (d: "approved" | "rejected") => void;
 }) {
   const [openRows, setOpenRows] = useState<Set<string>>(new Set());
@@ -41,7 +42,7 @@ export default function ChangeSetCard({ card, sessionId, readOnly, busy, reason,
     `/api/sessions/${sessionId}/${kind}/${path.split("/").map(encodeURIComponent).join("/")}`;
   const canPreview = card.state === "open" && !!sessionId;
   const state = card.state === "open" ? <Badge tone="warn">Waiting for you</Badge>
-    : card.state === "applied" ? <span className="cs-state ok"><Check size={14} aria-hidden="true" />Applied to the Project</span>
+    : card.state === "applied" ? <span className="cs-state ok"><Check size={14} aria-hidden="true" />Applied to the {target}</span>
     : <span className="cs-state rejected"><X size={14} aria-hidden="true" />Rejected, nothing applied</span>;
 
   return (

@@ -27,10 +27,12 @@ type ProjectRef = { id: string; title: string };
 
 // `project` is null for "Create new project": the Session (a Draft) starts without one and moves
 // onto the new Project once its scaffold Change Set is approved. `resume` reopens the Session the
-// page's address names (after a refresh), whichever Project it is on.
-export default function Session({ project: initial, resume, onBack, onWorkshop }:
-  { project: ProjectRef | null; resume?: string; onBack: () => void; onWorkshop: () => void }) {
+// page's address names (after a refresh), whichever Project it is on. `workshop` starts a new
+// Workshop Session: the user and the Storekeeper, with no Project, no Crew panel and no git status.
+export default function Session({ project: initial, resume, workshop: startWorkshop, onBack, onWorkshop }:
+  { project: ProjectRef | null; resume?: string; workshop?: boolean; onBack: () => void; onWorkshop: () => void }) {
   const [project, setProject] = useState<ProjectRef | null>(initial);
+  const [workshop, setWorkshop] = useState(!!startWorkshop); // a reopened Session learns it from the server
   const agentRef = useRef<HttpAgent | null>(null);
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
@@ -56,7 +58,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
   const latestReply = [...items].reverse().find((x) => x.kind === "assistant");
   const shown = picked ? items.find((x) => x.id === picked) : undefined;
   const open = items.find((x) => x.kind === "changes" && x.state === "open");
-  const base = project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
+  const base = workshop ? "/api/workshop/sessions" : project ? `/api/projects/${encodeURIComponent(project.id)}/sessions` : null;
   const json = (r: Response) => (r.ok ? r.json() : Promise.reject(r.statusText));
 
   // A Draft ends when the user leaves it (back to the picker, or another Session): the server drops
@@ -81,7 +83,8 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
 
   function show(v: View) {
     if (draftRef.current !== v.id) leaveDraft();
-    if (v.project_id === null) draftRef.current = v.id;
+    if (v.project_id === null && !v.workshop) draftRef.current = v.id;
+    setWorkshop(!!v.workshop);
     agentRef.current = new HttpAgent({ url: "/api/agent", threadId: v.id });
     showInAddress(v.id);
     if (v.project_id && v.project_id !== project?.id) // reopened from the address: name its Project
@@ -99,7 +102,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
       if (v.replying.text) xs.push({ kind: "assistant", id: "replying-reply", text: v.replying.text });
     }
     if (v.pending_approval)
-      xs.push({ kind: "changes", id: v.pending_approval.id, message: "Apply these file changes to the Project?", changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
+      xs.push({ kind: "changes", id: v.pending_approval.id, message: `Apply these file changes to the ${v.workshop ? "Workshop Profile" : "Project"}?`, changes: v.pending_approval.changes, verification: v.pending_approval.verification, qa_report: v.pending_approval.qa_report, state: "open" });
     follow();
     setItems(xs);
     const last = [...xs].reverse().find((x) => x.kind === "assistant");
@@ -112,7 +115,8 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
     setPicked(null);
     setPending([]);
     setRefused([]);
-    if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
+    const list = v.workshop ? "/api/workshop/sessions" : v.project_id ? `/api/projects/${encodeURIComponent(v.project_id)}/sessions` : null;
+    if (list) fetch(list).then(json).then((d) => setPast(d.sessions)).catch(() => {});
   }
   const reopen = (id: string) => fetch(`/api/sessions/${id}`).then(json).then(show).catch((e) => setError(String(e)));
   const create = () => fetch(base ?? "/api/sessions", { method: "POST" }).then(json).then(show).catch((e) => setError(String(e)));
@@ -124,7 +128,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
       fetch(`/api/sessions/${encodeURIComponent(resume)}`).then(json).then(show).catch(onBack); // e.g. a Draft the app dropped on restart
       return;
     }
-    if (!base) { create(); return; }
+    if (!base || workshop) { create(); return; }
     fetch(base).then(json)
       .then((d: { sessions: Summary[] }) => {
         const active = d.sessions.find((x) => x.active);
@@ -138,7 +142,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
   useEffect(() => {
     if (base) fetch(base).then(json).then((d) => setPast(d.sessions)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [project?.id]);
+  }, [project?.id, workshop]);
 
   // The page follows the conversation down while the user is at the bottom; scrolled up to read,
   // it stays put until they send a message (or open a Session, which shows the latest message).
@@ -177,8 +181,8 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
                 fetch(`/api/projects/${encodeURIComponent(p.id)}/sessions`).then(json).then((d) => setPast(d.sessions)).catch(() => {});
               }
             }
-            if (event.name === "change_set_applied")
-              upsert({ ...card, state: "applied", uncommitted: (event.value as { git_status: { files: GitFile[] } }).git_status.files });
+            if (event.name === "change_set_applied") // a Workshop Session's git status means nothing (.workshop/ is git-ignored)
+              upsert({ ...card, state: "applied", uncommitted: workshop ? undefined : (event.value as { git_status: { files: GitFile[] } }).git_status.files });
             if (event.name === "change_set_rejected") upsert({ ...card, state: "rejected" });
           },
           onRunErrorEvent: ({ event }) => {
@@ -333,24 +337,24 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
 
   return (
     <>
-    <TopBar project={project?.title ?? "New project"} onHome={onBack} onWorkshop={onWorkshop}
+    <TopBar project={workshop ? "Workshop · Storekeeper" : project?.title ?? "New project"} onHome={onBack} onWorkshop={onWorkshop}
       date={created ? shortDate(created) : undefined} dateTitle={created ?? undefined}
-      actions={project && (
+      actions={(project || workshop) && (
         <>
-          <IconButton label="New Session" onClick={create} disabled={busy}><Plus size={18} aria-hidden="true" /></IconButton>
-          <PastSessions sessions={past} current={sessionId} onPick={reopen} />
+          <IconButton label={workshop ? "New Workshop Session" : "New Session"} onClick={create} disabled={busy}><Plus size={18} aria-hidden="true" /></IconButton>
+          <PastSessions sessions={past} current={sessionId} onPick={reopen} heading={workshop ? "Workshop" : undefined} />
         </>
       )} />
-    <ToolBanner tool="cad" />
-    <ToolBanner tool="kicad" />
+    {!workshop && <ToolBanner tool="cad" />}{/* the Storekeeper has no CAD or PCB tools */}
+    {!workshop && <ToolBanner tool="kicad" />}
     <ToolBanner tool="files" />
     {readOnly && <Banner tone="info">Read-only: another Session is active on this Project.</Banner>}
     <main className="container session">
-      <div className="session-body">
+      <div className={`session-body${workshop ? " no-crew" : ""}`}>
       <div className="conversation" {...dropHandlers}>
       <div className="chat">
         {items.length === 0 && created && !readOnly && (
-          <Welcome project={project?.title ?? null} onPick={(t) => {
+          <Welcome project={project?.title ?? null} workshop={workshop} onPick={(t) => {
             setInput(t);
             requestAnimationFrame(() => { const el = inputRef.current; el?.focus(); el?.setSelectionRange(t.length, t.length); });
           }} />
@@ -361,14 +365,15 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
               answered={items.slice(n + 1).some((x) => x.kind === "user")}
               changeSetOpen={!!open} disabled={busy || !!open || readOnly} onDefaults={() => acceptDefaults(it.questions)} />
           ) : it.kind === "changes" ? (
-            <ChangeSetCard key={it.id} card={it} sessionId={sessionId} readOnly={readOnly} busy={busy}
+            <ChangeSetCard key={it.id} card={it} target={workshop ? "Workshop Profile" : "Project"} sessionId={sessionId} readOnly={readOnly} busy={busy}
               reason={reason} onReason={setReason} onDecide={(d) => decide(it, d)} />
           ) : it.kind === "user" ? (
             <UserMessage key={it.id} text={it.text} attachments={it.attachments}
               attachmentUrl={sessionId ? (aid) => attachmentUrl(sessionId, aid) : undefined} />
           ) : (
             <LeadReply key={it.id} text={it.text} at={it.at} stopped={it.stopped}
-              extra={it.crew && it.id !== latestReply?.id && (
+              by={workshop ? "Storekeeper" : undefined}
+              extra={!workshop && it.crew && it.id !== latestReply?.id && (
                 <> · <a href="#" className={`specialists${picked === it.id ? " shown" : ""}`}
                   onClick={(e) => { e.preventDefault(); setPicked(it.id); }}>Specialists</a></>
               )} />
@@ -401,7 +406,7 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
           count={pending.length ? `${pending.length} of ${MAX_PER_MESSAGE} Attachments` : undefined}
           canSend={(!!input.trim() || pending.length > 0) && !uploading && !busy && !open && !readOnly} busy={busy && !open} stopping={stopping}
           locked={open ? "Approve or reject the Change Set above to continue." : readOnly ? "Read-only: another Session is active on this Project." : null}
-          placeholder={project ? "Message the Lead" : "Describe the device you want to build"} />
+          placeholder={workshop ? "Message the Storekeeper" : project ? "Message the Lead" : "Describe the device you want to build"} />
       </div>
       {dragging && (
         <div className="drop-overlay" aria-hidden="true">
@@ -413,8 +418,8 @@ export default function Session({ project: initial, resume, onBack, onWorkshop }
         </div>
       )}
       </div>
-      <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
-        onLatest={() => setPicked(null)} waiting={shown ? [] : waitingOn(items)} />
+      {!workshop && <CrewPanel crew={shown?.kind === "assistant" && shown.crew ? shown.crew : crew} earlier={!!shown}
+        onLatest={() => setPicked(null)} waiting={shown ? [] : waitingOn(items)} />}
       </div>
     </main>
     </>

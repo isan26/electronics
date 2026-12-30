@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import ProjectPicker, { type CatalogPage, type Project } from "./ProjectPicker";
 import Session, { SESSION_HASH } from "./Session";
+import type { Summary } from "./PastSessions";
 import TopBar from "./TopBar";
 import WorkshopDialog from "./WorkshopDialog";
 
-type Opened = Project | "new" | { resume: string };
+// A Project's Session, a new Draft, a new Workshop Session (n tells a second one apart), or a Session by id.
+type Opened = Project | "new" | { workshop: number } | { resume: string };
 
 export default function App() {
   const [page, setPage] = useState(1);
@@ -17,6 +19,8 @@ export default function App() {
     return m ? { resume: m[1] } : null;
   });
   const [workshop, setWorkshop] = useState(false);
+  const [workshopSessions, setWorkshopSessions] = useState<Summary[]>([]);
+  const [started, setStarted] = useState(0);
 
   useEffect(() => {
     fetch(`/api/projects?page=${page}`)
@@ -24,6 +28,20 @@ export default function App() {
       .then(setData)
       .catch((e) => setError(String(e)));
   }, [page, reload]);
+  useEffect(() => {
+    fetch("/api/workshop/sessions").then((r) => (r.ok ? r.json() : Promise.reject(r.statusText)))
+      .then((d) => setWorkshopSessions(d.sessions)).catch(() => {});
+  }, [reload]);
+
+  // A new Workshop Session (from the picker or the wrench dialog, which closes).
+  const storekeeper = () => { setWorkshop(false); setStarted((n) => n + 1); setOpen({ workshop: started + 1 }); };
+  const resumeSession = (id: string) => setOpen({ resume: id });
+  const deleteWorkshopSession = (s: Summary) => {
+    if (!confirm(`Delete the Workshop Session "${s.title ?? "(empty)"}" and its Attachments?`)) return;
+    fetch(`/api/sessions/${encodeURIComponent(s.id)}`, { method: "DELETE" })
+      .then((r) => (r.ok ? setReload((n) => n + 1) : Promise.reject(r.statusText)))
+      .catch((e) => alert(`Could not delete the Workshop Session: ${e}`));
+  };
 
   const back = () => { setOpen(null); setPage(1); setData(null); setReload((n) => n + 1); };
   // The browser's Back from a Session returns to the picker.
@@ -33,14 +51,16 @@ export default function App() {
     return () => window.removeEventListener("popstate", onPop);
   }, []);
 
-  const dialog = workshop && <WorkshopDialog onClose={() => setWorkshop(false)} />;
+  const dialog = workshop && <WorkshopDialog onClose={() => setWorkshop(false)} onStorekeeper={storekeeper} />;
   // Reload the picker on return, so a newly created Project shows up.
   if (open) {
     const resume = typeof open === "object" && "resume" in open ? open.resume : undefined;
+    const fresh = typeof open === "object" && "workshop" in open ? open.workshop : undefined;
+    const project = open === "new" || resume || fresh ? null : (open as Project);
     return (
       <>
-        <Session key={resume ?? (open === "new" ? "new" : (open as Project).id)} resume={resume}
-          project={open === "new" || resume ? null : (open as Project)} onWorkshop={() => setWorkshop(true)}
+        <Session key={resume ?? (fresh ? `workshop-${fresh}` : project?.id ?? "new")} resume={resume}
+          workshop={!!fresh} project={project} onWorkshop={() => setWorkshop(true)}
           onBack={() => { if (SESSION_HASH.test(location.hash)) history.pushState(null, "", location.pathname + location.search); back(); }} />
         {dialog}
       </>
@@ -50,7 +70,8 @@ export default function App() {
   return (
     <>
       <TopBar onWorkshop={() => setWorkshop(true)} />
-      <ProjectPicker data={data} error={error} onOpen={setOpen}
+      <ProjectPicker data={data} error={error} onOpen={(p) => (p === "workshop" ? storekeeper() : setOpen(p))}
+        workshop={workshopSessions} onResume={resumeSession} onDelete={deleteWorkshopSession}
         onPage={(n) => { setPage(n); window.scrollTo(0, 0); }} />
       {dialog}
     </>

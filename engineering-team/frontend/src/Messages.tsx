@@ -28,8 +28,9 @@ export function UserMessage({ text, attachments, attachmentUrl }:
 
 // A Lead reply: full-width, unboxed markdown under a small "Lead · time" label, with the QA
 // verdict line (if QA ran) shown as a badge under it. `extra` goes at the end of the label line.
-export function LeadReply({ text, at, stopped, extra }:
-  { text: string; at?: string; stopped?: boolean; extra?: ReactNode }) {
+// `by` names who answered instead (the Storekeeper, in a Workshop Session).
+export function LeadReply({ text, at, stopped, extra, by = "Lead" }:
+  { text: string; at?: string; stopped?: boolean; extra?: ReactNode; by?: string }) {
   const { body, verdict } = splitVerdict(text);
   const time = clock(at);
   return (
@@ -37,7 +38,7 @@ export function LeadReply({ text, at, stopped, extra }:
       <span className="lead-avatar" aria-hidden="true"><Users size={16} /></span>
       <div className="lead-content">
         <div className="lead-meta">
-          <strong>Lead</strong>
+          <strong>{by}</strong>
           {time && <> · <time dateTime={at}>{time}</time></>}
           {extra}
         </div>

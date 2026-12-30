@@ -124,6 +124,8 @@ span.crumb-home { color: var(--et-text); font-weight: 600; }
 .menu-date { color: var(--et-muted); font-variant-numeric: tabular-nums; flex: none; }
 .menu-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-tag { font-size: var(--et-text-xs); color: var(--et-ok-text); }
+.menu-heading { padding: .35rem .6rem .15rem; font-size: var(--et-text-xs); font-weight: 600; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--et-muted); }
 .menu-empty { padding: .45rem .6rem; color: var(--et-muted); font-size: var(--et-text-md); }
 .banner { display: flex; align-items: center; gap: .6rem; padding: .35rem 1.25rem; font-size: var(--et-text-sm);
   border-bottom: 1px solid var(--et-border); }
@@ -142,6 +144,28 @@ dialog > article.workshop { max-width: 48rem; width: 100%; }
 dialog > article.workshop > header { position: relative; padding-right: 3rem; }
 dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .dialog-close { position: absolute; top: .6rem; right: .6rem; }
+/* The wrench dialog's Inventory (ticket 33): a heading with the Storekeeper button, a search field
+   and a read-only table that scrolls inside the dialog; the preferences markdown follows. */
+.workshop .inventory { margin-bottom: 1.5rem; }
+.inventory-head { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+  margin-bottom: .75rem; }
+.inventory-head h3 { margin: 0; font-size: 1.1rem; }
+.inventory-count { margin-left: .4rem; font-size: var(--et-text-sm); font-weight: 400; color: var(--et-muted); }
+.talk-storekeeper { width: auto; margin: 0; padding: .35rem .8rem; display: inline-flex; align-items: center; gap: .4rem;
+  font-size: var(--et-text-md); }
+.inventory-search { position: relative; display: block; margin-bottom: .5rem; }
+.inventory-search svg { position: absolute; left: .7rem; top: 50%; transform: translateY(-50%); color: var(--et-muted);
+  pointer-events: none; }
+.inventory-search input[type="search"] { margin: 0; padding-left: 2.1rem; height: 2.3rem; font-size: var(--et-text-md); }
+.inventory-table { max-height: 50vh; overflow: auto; border: 1px solid var(--et-border); border-radius: var(--et-radius); }
+.inventory-table table { margin: 0; font-size: var(--et-text-md); }
+.inventory-table th { position: sticky; top: 0; background: var(--et-surface); }
+.inventory-table td:first-child { font-weight: 500; }
+.inventory-table td:nth-child(2) { white-space: nowrap; }
+.inventory-table td:last-child { white-space: pre-line; color: var(--et-muted); }
+.inventory-none, .inventory-empty { margin: .75rem; color: var(--et-muted); font-size: var(--et-text-md); }
+.inventory-empty { margin: 0; }
+.workshop .preferences { border-top: 1px solid var(--et-border); padding-top: 1rem; }
 @media (max-width: 560px) {
   .top-bar { padding: .4rem .75rem; }
   .crumb-home-text { display: none; }
@@ -174,10 +198,10 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 .project-folder { font-family: var(--pico-font-family-monospace); min-width: 0; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; }
 .project-last { margin-left: auto; flex: none; }
-.project-card.new-project { align-items: center; justify-content: center; gap: .6rem; text-align: center;
+.project-card.new-project, .project-card.workshop-session { align-items: center; justify-content: center; gap: .6rem; text-align: center;
   color: var(--et-accent); background: var(--et-subtle); border: 1.5px dashed var(--et-border-strong);
   box-shadow: none; }
-.project-card.new-project:hover { border-color: var(--et-accent); background: var(--et-accent-soft); box-shadow: none; }
+.project-card.new-project:hover, .project-card.workshop-session:hover { border-color: var(--et-accent); background: var(--et-accent-soft); box-shadow: none; }
 .new-project-icon { width: 40px; height: 40px; border-radius: 999px; display: flex; align-items: center;
   justify-content: center; background: var(--et-accent-soft); }
 .new-project-title { font-weight: 600; }
@@ -189,6 +213,19 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
   border-radius: var(--et-radius); box-shadow: none; }
 .pager-button:hover:not(:disabled) { border-color: var(--et-accent); color: var(--et-accent); }
 .pager-button:disabled { color: var(--et-faint); opacity: 1; }
+/* The home page's Workshop group (ticket 33): past Workshop Sessions, each resumed or deleted. */
+.workshop-group { margin-top: 2.25rem; }
+.workshop-group h2 { font-size: 1.15rem; margin: 0 0 .6rem; }
+.workshop-list { margin: 0; padding: 0; list-style: none; border: 1px solid var(--et-border); border-radius: var(--et-radius-lg);
+  background: var(--et-surface); }
+.workshop-list > li { list-style: none; margin: 0; display: flex; align-items: center; gap: .5rem; padding: .25rem .5rem; }
+.workshop-list > li + li { border-top: 1px solid var(--et-chip); }
+.workshop-resume { flex: 1; min-width: 0; width: auto; margin: 0; padding: .45rem .5rem; display: flex; gap: .75rem;
+  align-items: baseline; text-align: left; font: inherit; font-size: var(--et-text-md); color: var(--et-text);
+  background: transparent; border: 0; box-shadow: none; border-radius: var(--et-radius); }
+.workshop-resume:hover { background: var(--et-subtle); }
+.workshop-resume .menu-date { flex: none; font-size: var(--et-text-xs); color: var(--et-muted); }
+.workshop-resume .menu-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* -- end Project picker */
 .error { color: var(--pico-del-color); }
 
@@ -205,6 +242,7 @@ dialog > article.workshop h2 { margin: 0 0 .25rem; }
 
 /* Session: chat beside the Crew panel; the panel moves above the chat on narrow windows. */
 .session-body { display: grid; grid-template-columns: minmax(0, 1fr) 22rem; gap: var(--pico-spacing); align-items: start; }
+.session-body.no-crew { grid-template-columns: minmax(0, 1fr); }
 .conversation { min-width: 0; }
 /* Sticks below the top bar (also sticky, and drawn over it): TopBar sets its height. */
 .crew-panel { position: sticky; top: calc(var(--et-top-bar-height, 3.5rem) + 1rem);

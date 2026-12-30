@@ -1,4 +1,6 @@
-import { Plus } from "lucide-react";
+import { Plus, Trash2, Wrench } from "lucide-react";
+import IconButton from "./IconButton";
+import type { Summary } from "./PastSessions";
 
 export type Project = { id: string; title: string; description: string; last_session: string | null };
 export type CatalogPage = {
@@ -11,10 +13,12 @@ export type CatalogPage = {
   projects: Project[];
 };
 
-// The Project picker: a "Projects" heading, equal-height cards (the first one, on page 1, starts a new
-// Project) and Previous/Next pagination. The cards are buttons, so Tab, Enter and Space work.
-export default function ProjectPicker({ data, error, onOpen, onPage }:
-  { data: CatalogPage | null; error: string | null; onOpen: (p: Project | "new") => void; onPage: (n: number) => void }) {
+// The Project picker: a "Projects" heading, equal-height cards (on page 1, the first starts a new
+// Project and the second a Workshop Session with the Storekeeper), Previous/Next pagination, and the
+// "Workshop" group of past Workshop Sessions. The cards are buttons, so Tab, Enter and Space work.
+export default function ProjectPicker({ data, error, onOpen, onPage, workshop, onResume, onDelete }:
+  { data: CatalogPage | null; error: string | null; onOpen: (p: Project | "new" | "workshop") => void; onPage: (n: number) => void;
+    workshop: Summary[]; onResume: (id: string) => void; onDelete: (s: Summary) => void }) {
   return (
     <main className="container page picker">
       <div className="picker-head">
@@ -35,6 +39,15 @@ export default function ProjectPicker({ data, error, onOpen, onPage }:
                     <span className="new-project-icon" aria-hidden="true"><Plus size={20} strokeWidth={2.2} /></span>
                     <span className="new-project-title">New project</span>
                     <span className="new-project-note">Describe a device to the Crew</span>
+                  </button>
+                </li>
+              )}
+              {data.include_new_project_card && (
+                <li>
+                  <button type="button" className="project-card workshop-session" onClick={() => onOpen("workshop")}>
+                    <span className="new-project-icon" aria-hidden="true"><Wrench size={19} strokeWidth={2.2} /></span>
+                    <span className="new-project-title">Talk to the Storekeeper</span>
+                    <span className="new-project-note">Catalogue your parts in the Inventory</span>
                   </button>
                 </li>
               )}
@@ -64,6 +77,22 @@ export default function ProjectPicker({ data, error, onOpen, onPage }:
             )}
           </>
         )}
+      {workshop.length > 0 && (
+        <section className="workshop-group" aria-labelledby="workshop-group-title">
+          <h2 id="workshop-group-title">Workshop</h2>
+          <ul className="workshop-list">
+            {workshop.map((s) => (
+              <li key={s.id}>
+                <button type="button" className="workshop-resume" onClick={() => onResume(s.id)}>
+                  <span className="menu-date">{s.created.slice(0, 10)}</span>
+                  <span className="menu-title">{s.title ?? "(empty)"}</span>
+                </button>
+                <IconButton label="Delete" onClick={() => onDelete(s)}><Trash2 size={16} aria-hidden="true" /></IconButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </main>
   );
 }
